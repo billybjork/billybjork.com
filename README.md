@@ -48,7 +48,7 @@ To move public asset hosts: copy objects preserving keys, set the new base and l
 
 ## Routes
 
-Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment and counts a view, which `&_prefetch=1` suppresses), `/feed.xml`, `/media/*`, `/test` (`?controls=1` for the tuning panel, `?titles=1` for titles in the list), `/will-you-be-my-valentine`.
+Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment and counts a view, which `&_prefetch=1` suppresses), `/feed.xml`, `/media/*`, `/test` and `/test/{slug}` (the next homepage, with every project; `?controls=1` for the tuning panel, `?titles=1` for titles in the list), `/will-you-be-my-valentine`.
 
 Editing: `/edit/login`, `/edit/logout`, `/api/*` (gated server-side by `edit_auth.require_edit_mode`). `Cmd/Ctrl+E` enters edit mode on project pages and `/me`.
 

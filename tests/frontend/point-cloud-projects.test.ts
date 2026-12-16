@@ -12,6 +12,7 @@ function cardHtml(slug: string): string {
       <div class="pc-stage-toolbar"><button class="pc-close-project"></button></div>
       <div class="pc-stage">
         <div class="pc-thumbnail-container"></div>
+        <a class="pc-card-link" href="/test/${slug}">${slug}</a>
         <section class="pc-hero-slot"></section>
       </div>
       <div class="pc-project-main"><section class="pc-project-details" hidden></section></div>
@@ -23,7 +24,7 @@ let projects: ProjectTransitions;
 function setUp(url = '/test') {
   window.history.replaceState(null, '', url);
   document.body.innerHTML = `
-    <div id="pc-list-scene" data-test-base-path="/test">${cardHtml('one')}${cardHtml('two')}</div>`;
+    <div id="pc-list-scene" data-base-path="/test">${cardHtml('one')}${cardHtml('two')}</div>`;
   const listScene = document.getElementById('pc-list-scene')!;
   projects = new ProjectTransitions(listScene, readCards(listScene), {
     settings: () => ({ transitionCurve: 1 }),
@@ -51,21 +52,21 @@ describe('point-cloud projects', () => {
 
   it('opens a card in place, hydrated, and closes it with Escape', async () => {
     setUp();
-    item('one').querySelector<HTMLElement>('.pc-stage')!.click();
+    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
     await settle();
     expect(openSlugs()).toEqual(['one']);
-    expect(window.location.search).toBe('?project=one');
+    expect(window.location.pathname).toBe('/test/one');
     expect(item('one').querySelector('.html-block-sandbox[data-html-b64]')).toBeNull();
 
     pressEscape();
     await settle();
     expect(openSlugs()).toEqual([]);
-    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/test');
     expect(item('one').querySelector('.pc-project-details')!.childElementCount).toBe(0);
   });
 
   it('leaves Escape to whatever handled it first, and to the editor', async () => {
-    setUp('/test?project=one');
+    setUp('/test/one');
     await settle();
     const lightbox = (event: Event) => event.preventDefault();
     document.body.addEventListener('keydown', lightbox);
@@ -84,16 +85,16 @@ describe('point-cloud projects', () => {
     fetchMock.mockImplementationOnce(() => new Promise((resolve) => {
       respond = () => resolve({ ok: true, text: async () => PLAIN_DETAIL_HTML });
     }));
-    item('one').querySelector<HTMLElement>('.pc-stage')!.click();
+    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
     await settle();
     expect(openSlugs()).toEqual(['one']);
 
-    window.history.replaceState(null, '', '/test?project=two');
+    window.history.replaceState(null, '', '/test/two');
     window.dispatchEvent(new PopStateEvent('popstate'));
     respond();
     await settle();
     expect(openSlugs()).toEqual(['two']);
-    expect(window.location.search).toBe('?project=two');
+    expect(window.location.pathname).toBe('/test/two');
 
     window.history.replaceState(null, '', '/test');
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -104,13 +105,13 @@ describe('point-cloud projects', () => {
   it('marks a prefetch, and asks for the counted fragment once the project opens', async () => {
     setUp();
     const urls = () => fetchMock.mock.calls.map(([url]) => new URL(url as string).search);
-    const stage = item('one').querySelector<HTMLElement>('.pc-stage')!;
-    stage.dispatchEvent(new Event('pointerover', { bubbles: true }));
-    stage.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    const link = item('one').querySelector<HTMLElement>('.pc-card-link')!;
+    link.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    link.dispatchEvent(new Event('pointerover', { bubbles: true }));
     await settle();
     expect(urls()).toEqual(['?_partial=1&_prefetch=1']);
 
-    stage.click();
+    link.click();
     await settle();
     expect(openSlugs()).toEqual(['one']);
     expect(urls()).toEqual(['?_partial=1&_prefetch=1', '?_partial=1']);
@@ -120,9 +121,40 @@ describe('point-cloud projects', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     fetchMock.mockImplementation(async () => ({ ok: false, status: 500 }));
     setUp();
-    item('one').querySelector<HTMLElement>('.pc-stage')!.click();
+    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
     await settle();
     expect(openSlugs()).toEqual([]);
-    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/test');
+  });
+
+  it('leaves a click with a modifier key to the browser, which opens a new tab', async () => {
+    setUp();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
+    item('one').querySelector('.pc-card-link')!.dispatchEvent(click);
+    await settle();
+    expect(click.defaultPrevented).toBe(false);
+    expect(openSlugs()).toEqual([]);
+  });
+
+  it('tells the editor which project is open once it is ready, and follows a rename', async () => {
+    setUp('/test/one');
+    expect(projects.getOpenProjectSlug()).toBe('one');
+    expect(await projects.waitForProjectReady('one')).toBe('one');
+    expect(await projects.waitForProjectReady('two')).toBeNull();
+    projects.renameProjectSlug('uno');
+    expect(window.location.pathname).toBe('/test/uno');
+  });
+
+  it('holds the page while it is being edited, whatever history does', async () => {
+    setUp('/test/one');
+    await settle();
+    document.body.classList.add('editing');
+    window.history.replaceState(null, '', '/test');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await settle();
+    document.body.classList.remove('editing');
+    expect(openSlugs()).toEqual(['one']);
+    expect(window.location.pathname).toBe('/test/one');
+    expect(new URLSearchParams(window.location.search).has('edit')).toBe(true);
   });
 });

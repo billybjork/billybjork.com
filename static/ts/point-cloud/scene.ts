@@ -37,7 +37,7 @@ interface CloudSlot {
 export class PointCloudScene {
   private readonly cards: Card[];
   private readonly slots: CloudSlot[];
-  private readonly projects: ProjectTransitions;
+  readonly projects: ProjectTransitions;
   private renderer: SharedRenderer | null = null;
   private contextLost = false;
   private reducedMotion = false;

@@ -16,9 +16,9 @@ interface ProjectControlsDeps {
 }
 
 export function makeHeaderEditable(scene: HTMLElement, { project, markDirty, setToolbarTitle }: ProjectControlsDeps): void {
-  const header = scene.querySelector<HTMLElement>('.homepage-detail-header');
-  const nameEl = scene.querySelector<HTMLElement>('.homepage-detail-title');
-  const dateEl = scene.querySelector<HTMLElement>('.homepage-detail-date');
+  const header = scene.querySelector<HTMLElement>('.homepage-detail-header, .pc-project-header');
+  const nameEl = scene.querySelector<HTMLElement>('.homepage-detail-title, .pc-project-title');
+  const dateEl = scene.querySelector<HTMLElement>('.homepage-detail-date, .pc-project-meta');
   if (!header || !nameEl || !dateEl) return;
 
   header.classList.add('edit-project-header-active');

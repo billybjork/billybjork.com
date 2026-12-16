@@ -49,12 +49,10 @@ body.pc-detail-mode.pc-header-collapsed main {
     padding: 0 1rem;
 }
 
-.page-container .spacer,
 .page-container .pc-project {
     transition: opacity 0.42s ease;
 }
 
-.page-container.pc-single-project-mode .spacer,
 .page-container.pc-single-project-mode .pc-project:not(.pc-open) {
     opacity: 0;
     pointer-events: none;
@@ -64,7 +62,6 @@ body.pc-detail-mode.pc-header-collapsed main {
     opacity: 1;
 }
 
-.page-container.pc-single-project-compact .spacer,
 .page-container.pc-single-project-compact .pc-project:not(.pc-open) {
     display: none;
 }
@@ -73,30 +70,25 @@ body.pc-detail-mode.pc-header-collapsed main {
     margin-bottom: 0;
 }
 
-.spacer {
-    height: 100vh;
-    height: 100svh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #333;
-    font-size: 1.2rem;
+/* The URL names a project: the list would only flash before it opens. */
+@media (scripting: enabled) {
+    .page-container.pc-opening {
+        visibility: hidden;
+    }
 }
-
-.spacer.top { color: #555; }
-.spacer.bottom { color: #555; }
 
 .pc-project {
     --pc-stage-toolbar-height: 0px;
     width: 100%;
     max-width: 920px;
-    margin: 0 auto 4.25rem;
+    margin: 0 auto 7rem;
     opacity: 1;
     transform: none;
     position: relative;
     z-index: 25;
 }
 
+.page-container.pc-single-project-compact .pc-project.pc-open,
 .pc-project.pc-hero-expanded {
     --pc-stage-toolbar-height: clamp(2.6rem, 5.5vh, 3.35rem);
 }
@@ -139,8 +131,38 @@ body.pc-detail-mode.pc-header-collapsed main {
     opacity: 1;
 }
 
-.pc-header-main {
-    min-width: 0;
+body.editing .pc-project-main {
+    max-width: none;
+}
+
+body.editing .pc-project-header {
+    cursor: default;
+}
+
+/* Covers the card, so the whole thumbnail is the project's link. */
+.pc-card-link {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+.pc-card-link:focus-visible,
+.pc-stage-toolbar button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+
+.pc-project.pc-open .pc-card-link {
+    display: none;
+}
+
+.pc-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .pc-stage-toolbar {
@@ -198,6 +220,14 @@ body.pc-detail-mode.pc-header-collapsed main {
     transition: opacity 0.5s ease;
 }
 
+.pc-poster-empty {
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    color: #949494;
+    text-align: center;
+}
+
 .pc-cloud-ready .pc-poster {
     opacity: 0;
 }
@@ -247,6 +277,17 @@ body.pc-detail-mode.pc-header-collapsed main {
     transition-delay: 0s;
 }
 
+.pc-edit-project {
+    width: 2.1rem;
+    height: 2.1rem;
+    padding: 0.55rem;
+    border: none;
+    background: none;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+}
+
+.pc-edit-project:hover,
 .pc-close-project:hover {
     color: #fff;
 }
@@ -265,7 +306,9 @@ body.pc-detail-mode.pc-header-collapsed main {
 
 .pc-stage {
     position: relative;
-    width: 100%;
+    /* Tall (portrait) media narrows to fit the viewport. */
+    width: min(100%, calc(80vh * var(--pc-stage-aspect-ratio, 1.7777777778)));
+    width: min(100%, calc(80svh * var(--pc-stage-aspect-ratio, 1.7777777778)));
     max-width: 640px;
     aspect-ratio: var(--pc-stage-aspect-ratio, 1.7777777778);
     margin: 0 auto;
@@ -283,13 +326,18 @@ body.pc-detail-mode.pc-header-collapsed main {
     inset: 0;
     border-radius: 8px;
     overflow: hidden;
-    background:
-        var(--fallback-poster, none) center / cover no-repeat,
-        #040404;
+    background: #040404;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
     transition: none;
+}
+
+/* Only once open: a background downloads even while hidden, and every card has one. */
+.pc-project.pc-open .pc-hero-slot {
+    background:
+        var(--fallback-poster, none) center / cover no-repeat,
+        #040404;
 }
 
 .pc-hero-slot.slot-visible {
@@ -322,7 +370,7 @@ body.pc-detail-mode.pc-header-collapsed main {
     opacity: 1;
 }
 
-.pc-hero-slot.video-visible {
+.pc-project.pc-open .pc-hero-slot.video-visible {
     background: #040404;
 }
 
@@ -365,6 +413,10 @@ body.pc-detail-mode.pc-header-collapsed main {
     max-height: 90vh;
     overflow-y: auto;
     transition: width 0.2s ease, padding 0.2s ease;
+}
+
+body.editing .controls {
+    display: none;
 }
 
 .controls.collapsed {

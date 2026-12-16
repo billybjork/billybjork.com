@@ -1,31 +1,25 @@
+"""The next homepage, at /test until it replaces the current one: every project, as a point cloud where it has one."""
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from cms.projects import ProjectInfo, load_project
+from cms.projects import ProjectInfo
 from edit_auth import is_edit_mode
+from routers.pages import homepage_context, visible_project
 from templating import build_templates
 
 _HERE = Path(__file__).parent
 _PROJECTS_FILE = _HERE / "projects.json"
 _SPRITES_DIR = _HERE / "static" / "rgbd-sprites"
 
-
 _templates = build_templates(_HERE / "templates")
 
 router = APIRouter()
-
-
-@dataclass(frozen=True)
-class _PointCloudProject:
-    project: ProjectInfo
-    rgbd: dict
-    stage_aspect_ratio: float
 
 
 def _load_rgbd(sprite_id: str) -> dict:
@@ -34,46 +28,37 @@ def _load_rgbd(sprite_id: str) -> dict:
     return {"base_url": f"/static/test/rgbd-sprites/{sprite_id}", **metadata}
 
 
-def _load_projects() -> list[_PointCloudProject]:
-    projects = []
-    for entry in json.loads(_PROJECTS_FILE.read_text(encoding="utf-8"))["projects"]:
-        project = load_project(entry["slug"])
-        if not project:
-            continue
-        rgbd = _load_rgbd(entry["sprite_id"])
-        projects.append(
-            _PointCloudProject(
-                project=project,
-                rgbd=rgbd,
-                stage_aspect_ratio=project.video.aspect_ratio or rgbd["aspect_ratio"],
-            )
-        )
-    return projects
+def _rgbd_by_slug() -> dict[str, dict]:
+    entries = json.loads(_PROJECTS_FILE.read_text(encoding="utf-8"))["projects"]
+    return {entry["slug"]: _load_rgbd(entry["sprite_id"]) for entry in entries}
 
 
-def _render(request: Request, initial_slug: str | None) -> HTMLResponse:
-    projects = _load_projects()
-    if initial_slug and initial_slug not in {entry.project.slug for entry in projects}:
-        raise HTTPException(status_code=404, detail="Project not found in /test")
-
+def _render(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> HTMLResponse:
+    rgbd = _rgbd_by_slug()
+    page = homepage_context(request, show_drafts, opening)
+    # While only some projects have a cloud, the ones that do come first, where they can be looked at.
+    page["projects"].sort(key=lambda card: card.slug not in rgbd)
     return _templates.TemplateResponse(
         request,
         "test.html",
         {
-            "projects": projects,
-            "page_title": "Point Cloud Shared Renderer Test",
-            "page_meta_description": "Testing shared-canvas point cloud rendering from RGBD sprite sheets",
-            "is_dev_mode": is_edit_mode(request),
+            **page,
+            "base_path": "/test",
+            "rgbd": rgbd,
             "show_controls": is_edit_mode(request) or request.query_params.get("controls") == "1",
         },
+        # Every project already has its own page; this copy should stay out of search results.
+        headers={"X-Robots-Tag": "noindex"},
     )
 
 
 @router.get("/test", response_class=HTMLResponse)
-async def test_page(request: Request, project: str | None = Query(None)):
-    return _render(request, (project or "").strip() or None)
+async def test_page(request: Request, show_drafts: bool = Query(False), project: str | None = Query(None)):
+    if project:
+        return RedirectResponse(url=f"/test/{quote(project.strip(), safe='')}")
+    return _render(request, show_drafts)
 
 
 @router.get("/test/{project_slug}", response_class=HTMLResponse)
-async def test_project_page(request: Request, project_slug: str):
-    return _render(request, project_slug)
+async def test_project_page(request: Request, project_slug: str, show_drafts: bool = Query(False)):
+    return _render(request, show_drafts, opening=visible_project(request, project_slug))

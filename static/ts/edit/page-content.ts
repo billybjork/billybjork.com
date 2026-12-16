@@ -3,10 +3,10 @@ export function isAboutPage(): boolean {
 }
 
 export function findProjectContent(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('#homepage-detail-content .project-content');
+  return document.querySelector<HTMLElement>('#homepage-detail-content .project-content, .pc-open .project-content');
 }
 
-/** Project pages scroll inside the detail scene, not the window. */
+/** The homepage scrolls a project inside its detail scene; /test scrolls the window. */
 export function findDetailScroller(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.homepage-detail-scroll');
 }

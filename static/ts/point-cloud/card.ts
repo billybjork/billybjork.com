@@ -12,6 +12,7 @@ export interface Card {
   main: HTMLElement;
   details: HTMLElement;
   closeButton: HTMLButtonElement;
+  link: HTMLAnchorElement;
   hlsUrl: string;
   /** Null for a project without point-cloud sprites: it keeps its poster. */
   sprite: RgbdSprite | null;
@@ -27,7 +28,8 @@ function readCard(item: HTMLElement): Card | null {
   const main = find('.pc-project-main');
   const details = find('.pc-project-details');
   const closeButton = find<HTMLButtonElement>('.pc-close-project');
-  if (!slug || !container || !stage || !heroSlot || !main || !details || !closeButton) return null;
+  const link = find<HTMLAnchorElement>('.pc-card-link');
+  if (!slug || !container || !stage || !heroSlot || !main || !details || !closeButton || !link) return null;
 
   return {
     slug,
@@ -38,6 +40,7 @@ function readCard(item: HTMLElement): Card | null {
     main,
     details,
     closeButton,
+    link,
     hlsUrl: item.dataset.hlsUrl ?? '',
     sprite: readRgbdSprite(item.dataset.rgbd),
     thumbnail: new Thumbnail(container),

@@ -46,7 +46,7 @@ export interface PageAdapter {
 }
 
 function detailScene(): HTMLElement {
-  return document.querySelector<HTMLElement>('#homepage-detail-scene') as HTMLElement;
+  return document.querySelector<HTMLElement>('#homepage-detail-scene, .pc-open') as HTMLElement;
 }
 
 export function aboutPage(): PageAdapter {
@@ -130,7 +130,9 @@ export function projectPage(slug: string): PageAdapter {
       makeHeaderEditable(scene, deps);
       const controls = createProjectTopControls(scene, deps);
       slugInput = controls.querySelector('#inline-settings-slug');
-      (scene.querySelector('.video-container') ?? content).before(controls);
+      // On /test the hero sits in a box of fixed shape, with no room for controls above it.
+      const hero = scene.querySelector('.pc-hero-slot') ? null : scene.querySelector('.video-container');
+      (hero ?? content).before(controls);
     },
 
     async discardAssets(urls) {

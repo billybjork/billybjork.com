@@ -1,5 +1,6 @@
 import '../project/styles.css';
 import './styles.css';
+import { registerHomepageRuntime } from '../core/runtime-registry';
 import { initProjectInteractions } from '../project/interactions';
 import { DEFAULT_SETTINGS } from './config';
 import { initControls } from './controls';
@@ -24,4 +25,5 @@ if (panel) {
     titles: { shown: titlesShown, show: showTitles },
   });
 }
+registerHomepageRuntime(scene.projects);
 scene.init(canvas);

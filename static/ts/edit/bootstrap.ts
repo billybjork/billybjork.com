@@ -23,12 +23,13 @@ function editCurrentPage(): void {
   void (isAboutPage() ? openEditor(aboutPage()) : editProject());
 }
 
-function attachHomepageEditButton(): void {
-  const button = document.querySelector<HTMLButtonElement>('[data-homepage-edit-project]');
-  button?.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    void editProject();
+function attachHomepageEditButtons(): void {
+  document.querySelectorAll<HTMLButtonElement>('[data-homepage-edit-project]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void editProject();
+    });
   });
 }
 
@@ -133,7 +134,7 @@ export function init(): void {
 
   addHeaderButtons();
   compactHeaderWhenCrowded();
-  attachHomepageEditButton();
+  attachHomepageEditButtons();
   listenForEditShortcut();
 
   if (new URLSearchParams(window.location.search).has('edit')) {

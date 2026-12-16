@@ -40,25 +40,32 @@ def _page_context(request: Request) -> dict:
     }
 
 
-def _render_homepage(
-    request: Request,
-    show_drafts: bool,
-    opening: ProjectInfo | None = None,
-    **context,
-) -> HTMLResponse:
+def visible_project(request: Request, slug: str) -> ProjectInfo:
+    """The project, or a 404 for one that does not exist or is a draft this visitor may not see."""
+    project = load_project(slug)
+    if not project or (project.is_draft and not is_edit_mode(request)):
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> dict:
     """`opening` is the project the URL names; the page opens it from its card, so it always has one."""
     page = _page_context(request)
-    page.update((key, value) for key, value in context.items() if value)
+    if opening:
+        page["page_title"] = opening.name
+        page["page_meta_description"] = opening.meta_description
+        page["og_image_link"] = opening.og_image_link or page["og_image_link"]
+        page["opening_slug"] = opening.slug
     cards = _homepage_cards(show_drafts and page["is_dev_mode"])
     if opening and all(card.slug != opening.slug for card in cards):
         cards.append(opening.to_card())
     page["projects"] = cards
-    return templates.TemplateResponse(request, "index.html", page)
+    return page
 
 
 @router.get("/", response_class=HTMLResponse)
 async def read_root(request: Request, show_drafts: bool = Query(False)):
-    return _render_homepage(request, show_drafts)
+    return templates.TemplateResponse(request, "index.html", homepage_context(request, show_drafts))
 
 
 @router.get("/home", include_in_schema=False)
@@ -92,18 +99,11 @@ async def read_project(
     project_slug: str,
     show_drafts: bool = Query(False),
 ):
-    project = load_project(project_slug)
-    if not project or (project.is_draft and not is_edit_mode(request)):
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = visible_project(request, project_slug)
 
     if not _is_partial_request(request):
-        return _render_homepage(
-            request,
-            show_drafts,
-            opening=project,
-            page_title=project.name,
-            page_meta_description=project.meta_description,
-            og_image_link=project.og_image_link,
+        return templates.TemplateResponse(
+            request, "index.html", homepage_context(request, show_drafts, opening=project)
         )
 
     # Views count on the fragment only: opening a project, including by direct

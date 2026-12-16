@@ -161,6 +161,27 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             app.login()
             self.assertIn('id="controls-panel"', app.client.get("/test").text)
 
+    def test_point_cloud_page_lists_every_project_as_a_link_and_opens_the_one_the_url_names(self) -> None:
+        with managed_test_app() as app:
+            self._add_draft(app)
+            page = BeautifulSoup(app.client.get("/test").text, "html.parser")
+            links = {link["href"]: link.get_text(strip=True) for link in page.select(".pc-card-link")}
+            self.assertEqual(links, {"/test/sample-project": "Sample Project"})
+            self.assertIsNone(page.select_one(".pc-opening"))
+
+            opening = BeautifulSoup(app.client.get("/test/sample-project").text, "html.parser")
+            self.assertIsNotNone(opening.select_one(".pc-opening"))
+            self.assertIn("Sample Project", opening.select_one('meta[property="og:title"]')["content"])
+
+            self.assertEqual(app.client.get("/test/missing").status_code, 404)
+            self.assertEqual(app.client.get("/test/secret-draft").status_code, 404)
+            app.login()
+            draft = app.client.get("/test/secret-draft")
+            self.assertIn('data-slug="secret-draft"', draft.text)
+            self.assertEqual(draft.headers["cache-control"], "private, no-store")
+            self.assertNotIn('data-slug="secret-draft"', app.client.get("/test").text)
+            self.assertIn('data-slug="secret-draft"', app.client.get("/test?show_drafts=true").text)
+
     def _add_draft(self, app) -> None:
         (app.projects_dir / "secret-draft.md").write_text(
             "---\nname: Secret Draft\nslug: secret-draft\ndate: 2024-01-15\ndraft: true\n---\n\nUnpublished\n",

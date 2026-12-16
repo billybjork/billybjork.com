@@ -1,11 +1,13 @@
 import { isEditingActive } from '../core/edit-state';
+import type { HomepageRuntimeApi } from '../core/runtime-registry';
 import { cleanupProjectDetail, hydrateProjectDetail, prepareHeroVideo } from '../project/detail-runtime';
+import { scrollToHashTarget } from '../project/hash-scroll';
 import type { Card } from './card';
 import { DetailLoader } from './detail-loader';
 import { ContainerFlight } from './flight';
 import { isTouchDevice, keepInPlace, scrollToTopOf, settleAtTop, shiftWith, stopShift } from './layout';
 import { nextFrame, tween, waitFor } from './tween';
-import { projectSlugFromSceneUrl, writeSceneUrl } from './url';
+import { projectSlugFromSceneUrl, sceneUrl, writeSceneUrl } from './url';
 
 const HERO_OPEN_MS = 640;
 const PLAIN_OPEN_MS = 320;
@@ -39,7 +41,7 @@ interface TransitionOptions {
  * the URL. One transition runs at a time, each with its own AbortSignal.
  * Clicks during one are ignored; history navigation interrupts it.
  */
-export class ProjectTransitions {
+export class ProjectTransitions implements HomepageRuntimeApi {
   private readonly cards: Map<string, Card>;
   private readonly details = new DetailLoader();
   private readonly flight: ContainerFlight;
@@ -47,6 +49,7 @@ export class ProjectTransitions {
   /** The project that is open, opening, or not yet fully closed. */
   private active: Card | null = null;
   private running: Promise<void> | null = null;
+  private renamedSlug: string | null = null;
   private transition = new AbortController();
   private readonly listeners = new AbortController();
 
@@ -56,7 +59,7 @@ export class ProjectTransitions {
     private readonly link: SceneLink
   ) {
     this.cards = new Map(cards.map((card) => [card.slug, card]));
-    this.basePath = listScene.dataset.testBasePath || '/test';
+    this.basePath = listScene.dataset.basePath ?? '';
     this.flight = new ContainerFlight(() => link.trackLayout(200));
   }
 
@@ -73,7 +76,7 @@ export class ProjectTransitions {
     if (initial) {
       this.run(() => this.open(initial, { history: 'replace', instant: true }));
     } else {
-      writeSceneUrl('replace', null, this.basePath);
+      this.listScene.classList.remove('pc-opening');
     }
   }
 
@@ -86,6 +89,20 @@ export class ProjectTransitions {
     return this.active !== null;
   }
 
+  getOpenProjectSlug(): string | null {
+    return this.active?.slug ?? null;
+  }
+
+  async waitForProjectReady(slug: string): Promise<string | null> {
+    while (this.running) await this.running;
+    return this.active?.slug === slug && this.active.details.childElementCount > 0 ? slug : null;
+  }
+
+  renameProjectSlug(nextSlug: string): void {
+    this.renamedSlug = nextSlug;
+    writeSceneUrl('replace', nextSlug, this.basePath);
+  }
+
   private cardInUrl(): Card | null {
     const slug = projectSlugFromSceneUrl(window.location.href, this.basePath);
     return (slug && this.cards.get(slug)) || null;
@@ -93,18 +110,18 @@ export class ProjectTransitions {
 
   private onClick(event: MouseEvent): void {
     const target = event.target;
-    if (!(target instanceof Element)) return;
+    if (!(target instanceof Element) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const card = this.cardOf(target);
     if (!card) return;
 
     if (target.closest('.pc-close-project')) {
       event.preventDefault();
       event.stopPropagation();
-      if (card === this.active) this.run(() => this.close(card, { history: 'push', instant: false }));
+      if (card === this.active && !isEditingActive()) this.run(() => this.close(card, { history: 'push', instant: false }));
       return;
     }
 
-    if (card === this.active || !target.closest('.pc-project-header, .pc-stage')) return;
+    if (card === this.active || !target.closest('.pc-project-header, .pc-card-link')) return;
     event.preventDefault();
     event.stopPropagation();
     this.run(async () => {
@@ -132,6 +149,17 @@ export class ProjectTransitions {
 
   /** The URL has already moved, so it wins: whatever is running is cut short and the page jumps to match. */
   private async onPopState(): Promise<void> {
+    // The editor holds this page, and closing the project would wipe it. Leaving goes through Save or Discard.
+    if (isEditingActive()) {
+      const editing = this.renamedSlug ?? this.active?.slug;
+      if (editing) {
+        const url = new URL(sceneUrl(editing, this.basePath));
+        url.searchParams.set('edit', '');
+        window.history.pushState(null, '', url.toString());
+      }
+      return;
+    }
+
     const interrupted = this.running !== null;
     if (interrupted) {
       this.transition.abort();
@@ -141,7 +169,10 @@ export class ProjectTransitions {
     }
 
     const target = this.cardInUrl();
-    if (target === this.active && !interrupted) return;
+    if (target === this.active && !interrupted) {
+      if (target) scrollToHashTarget();
+      return;
+    }
     this.run(async () => {
       if (this.active) await this.close(this.active, { history: 'none', instant: true });
       if (target) await this.open(target, { history: 'none', instant: true });
@@ -183,7 +214,7 @@ export class ProjectTransitions {
       if (signal.aborted) return;
       console.error(`Failed to load ${card.slug}:`, error);
       this.reset(card);
-      this.active = null;
+      this.leaveDetailMode();
       return;
     }
     if (signal.aborted) return;
@@ -227,6 +258,9 @@ export class ProjectTransitions {
     card.item.classList.add('pc-content-visible');
     card.closeButton.disabled = false;
     this.writeHistory(options.history, card.slug);
+    // Only after a click or key: on arrival by URL the browser would ring a button nobody reached for.
+    if (options.history === 'push') card.closeButton.focus({ preventScroll: true });
+    scrollToHashTarget();
   }
 
   private async openIntoHero(card: Card, hero: HTMLVideoElement, signal: AbortSignal): Promise<void> {
@@ -273,6 +307,7 @@ export class ProjectTransitions {
       if (signal.aborted) return;
       this.cards.forEach((other) => this.reset(other));
       this.leaveDetailMode();
+      if (options.history === 'push') card.link.focus({ preventScroll: true });
       this.writeHistory(options.history, null);
       return;
     }
@@ -306,6 +341,7 @@ export class ProjectTransitions {
 
     this.reset(card);
     this.leaveDetailMode();
+    if (options.history === 'push') card.link.focus({ preventScroll: true });
     void this.gatherOthers(card, signal);
     this.writeHistory(options.history, null);
   }
@@ -344,12 +380,13 @@ export class ProjectTransitions {
 
   private enterDetailMode(card: Card, instant: boolean, signal: AbortSignal): void {
     this.listScene.classList.add('pc-single-project-mode');
+    this.listScene.classList.remove('pc-opening');
     document.body.classList.add('pc-detail-mode');
 
     const driving = { durationMs: instant ? 0 : SCATTER_MS, signal };
     this.cards.forEach((other) => {
-      if (other === card) return;
       const { thumbnail } = other;
+      if (other === card || !thumbnail.hasCloud) return;
       void thumbnail.drive('coherence', SCATTERED.coherence, { ...driving, easing: 'inOut' });
       void thumbnail.drive('opacity', SCATTERED.opacity, { ...driving, easing: 'inOut' });
       void thumbnail.drive('scatterBackBias', SCATTERED.scatterBackBias, driving);
@@ -359,14 +396,14 @@ export class ProjectTransitions {
   }
 
   private leaveDetailMode(): void {
-    this.listScene.classList.remove('pc-single-project-mode', 'pc-single-project-compact');
+    this.listScene.classList.remove('pc-single-project-mode', 'pc-single-project-compact', 'pc-opening');
     document.body.classList.remove('pc-detail-mode', 'pc-header-collapsed');
     this.active = null;
   }
 
   /** The other clouds come back together, from wherever they were scattered to. */
   private async gatherOthers(card: Card, signal: AbortSignal): Promise<void> {
-    const others = [...this.cards.values()].filter((other) => other !== card);
+    const others = [...this.cards.values()].filter((other) => other !== card && other.thumbnail.hasCloud);
     const driving = { durationMs: GATHER_MS, signal, easing: 'inOut' } as const;
     this.link.trackLayout(GATHER_MS + 200);
     await Promise.all(others.flatMap(({ thumbnail, container }) => {

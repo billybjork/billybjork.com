@@ -1,33 +1,31 @@
 import { withShowDrafts } from '../core/show-drafts';
 
-const PROJECT_PARAM = 'project';
 /** Switches for looking at the page, which opening and closing a project must not lose. */
 const KEPT_PARAMS = ['controls', 'titles'];
 
-/** `/test?project=slug` or `/test/slug`. */
+/** The project a URL opens: `/slug`, under the page's base path if it has one. */
 export function projectSlugFromSceneUrl(href: string, basePath: string): string | null {
-  const url = new URL(href, window.location.origin);
-  const fromQuery = url.searchParams.get(PROJECT_PARAM)?.trim();
-  if (fromQuery) return fromQuery;
-
-  const prefix = `${basePath.replace(/\/$/, '')}/`;
-  if (!url.pathname.startsWith(prefix)) return null;
-  const segment = url.pathname.slice(prefix.length).split('/')[0] ?? '';
+  const { pathname } = new URL(href, window.location.origin);
+  if (!pathname.startsWith(`${basePath}/`)) return null;
+  const segment = pathname.slice(basePath.length + 1).split('/')[0] ?? '';
   try {
     return decodeURIComponent(segment).trim() || null;
   } catch {
-    return segment.trim() || null;
+    return null;
   }
 }
 
 export function sceneUrl(slug: string | null, basePath: string): string {
-  const url = new URL(withShowDrafts(basePath));
+  const url = new URL(withShowDrafts(slug ? `${basePath}/${encodeURIComponent(slug)}` : basePath || '/'));
   const current = new URLSearchParams(window.location.search);
   KEPT_PARAMS.forEach((name) => {
     const value = current.get(name);
     if (value !== null) url.searchParams.set(name, value);
   });
-  if (slug) url.searchParams.set(PROJECT_PARAM, slug);
+  // Opening the project the URL already names keeps the heading it points at.
+  if (slug && projectSlugFromSceneUrl(window.location.href, basePath) === slug) {
+    url.hash = window.location.hash;
+  }
   return url.toString();
 }
 

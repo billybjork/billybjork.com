@@ -90,8 +90,10 @@ describe('motion', () => {
 });
 
 describe('scene URLs', () => {
-  it('names a project by query or by path', () => {
-    expect(projectSlugFromSceneUrl('/test?project=surf', '/test')).toBe('surf');
+  it('names a project by path, under whatever base the page has', () => {
+    expect(projectSlugFromSceneUrl('/test/surf?titles=1', '/test')).toBe('surf');
+    expect(projectSlugFromSceneUrl('/surf', '')).toBe('surf');
+    expect(projectSlugFromSceneUrl('/', '')).toBeNull();
     expect(projectSlugFromSceneUrl('/test/lead-me-home', '/test')).toBe('lead-me-home');
     expect(projectSlugFromSceneUrl('/test', '/test')).toBeNull();
     expect(projectSlugFromSceneUrl('/testing/surf', '/test')).toBeNull();
@@ -99,6 +101,6 @@ describe('scene URLs', () => {
 
   it('keeps the switches and the drafts view', () => {
     window.history.replaceState(null, '', '/test?titles=1&show_drafts=true&utm=x');
-    expect(sceneUrl('surf', '/test')).toBe('http://localhost/test?show_drafts=true&titles=1&project=surf');
+    expect(sceneUrl('surf', '/test')).toBe('http://localhost/test/surf?show_drafts=true&titles=1');
   });
 });

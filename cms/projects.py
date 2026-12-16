@@ -123,6 +123,7 @@ class ProjectCard:
     name: str
     formatted_date: str
     thumbnail_link: str | None = None
+    hls_link: str | None = None
     sprite_sheet_link: str | None = None
     frames: int | None = None
     columns: int | None = None
@@ -209,6 +210,7 @@ class ProjectInfo:
             name=self.name,
             formatted_date=self.formatted_date,
             thumbnail_link=video.thumbnail,
+            hls_link=video.hls,
             sprite_aspect_ratio=sprite_aspect_ratio,
             hero_aspect_ratio=video.aspect_ratio or sprite_aspect_ratio,
             **sprite_fields,
