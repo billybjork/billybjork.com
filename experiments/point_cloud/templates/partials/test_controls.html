@@ -3,9 +3,6 @@
     <div class="controls-content">
         <div class="controls-section">
             <button type="button" class="controls-copy" id="controls-copy">Copy settings</button>
-            <label>
-                <input type="checkbox" id="show-titles"> Titles and dates in the list
-            </label>
         </div>
 
         <div class="controls-section">
@@ -55,26 +52,8 @@
         <div class="controls-section">
             <strong>Point Cloud Style</strong>
             <label>
-                Point Shape:
-                <select data-setting="pointShape">
-                    <option value="0">Soft/Gaussian</option>
-                    <option value="1">Circle</option>
-                    <option value="2">Square</option>
-                </select>
-            </label>
-            <label>
-                <input type="checkbox" data-setting="sizeAttenuation"> Size attenuation
-            </label>
-            <label>
-                Depth Sizing: <output></output>
-                <input type="range" data-setting="depthSizing" data-digits="2" min="1.0" max="2.0" step="0.05">
-            </label>
-            <label>
                 Opacity (Center): <output></output>
                 <input type="range" data-setting="opacity" data-digits="2" min="0.1" max="1.0" step="0.05">
-            </label>
-            <label>
-                <input type="checkbox" data-setting="depthOpacity"> Depth-based opacity
             </label>
         </div>
 
@@ -107,42 +86,6 @@
             <label>
                 Ambient Wave Lateral: <output></output>
                 <input type="range" data-setting="ambientWaveLateral" data-digits="2" min="0" max="1.0" step="0.05">
-            </label>
-            <label>
-                <input type="checkbox" data-setting="dofEnable"> Depth of field
-            </label>
-            <label>
-                DOF Focal Depth: <output></output>
-                <input type="range" data-setting="dofFocal" data-digits="2" min="0" max="1.0" step="0.05">
-            </label>
-            <label>
-                DOF Strength: <output></output>
-                <input type="range" data-setting="dofStrength" data-digits="1" min="0.1" max="3.0" step="0.1">
-            </label>
-        </div>
-
-        <div class="controls-section">
-            <strong>Color Mode</strong>
-            <label>
-                <select data-setting="colorMode">
-                    <option value="0">Original RGB</option>
-                    <option value="1">Depth Colorized</option>
-                    <option value="2">Normal Colorized</option>
-                    <option value="3">Blend</option>
-                </select>
-            </label>
-        </div>
-
-        <div class="controls-section">
-            <strong>Debug Views</strong>
-            <label>
-                <input type="checkbox" data-setting="showDepth" data-one-of="debug"> Show depth
-            </label>
-            <label>
-                <input type="checkbox" data-setting="showEdges" data-one-of="debug"> Show edges
-            </label>
-            <label>
-                <input type="checkbox" data-setting="showDensity" data-one-of="debug"> Show point density
             </label>
         </div>
     </div>

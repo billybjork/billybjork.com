@@ -125,12 +125,6 @@ body.pc-detail-mode.pc-header-collapsed main {
     transition: opacity 0.12s ease;
 }
 
-/* Title and date under each card in the list: a switch, while Billy compares. */
-.pc-show-titles .pc-project .pc-project-main {
-    display: block;
-    opacity: 1;
-}
-
 body.editing .pc-project-main {
     max-width: none;
 }

@@ -43,6 +43,8 @@ export interface SceneFrame {
   pointerX: number;
   pointerY: number;
   settings: Settings;
+  /** An index into COLOR_MODES. */
+  colorMode: number;
   reducedMotion: boolean;
 }
 
@@ -206,6 +208,7 @@ export class Thumbnail {
       ambientWaveStrength: settings.ambientWaveStrength * lerp(1, 0.45, coherent),
       opacity: lerp(settings.opacityEdge, settings.opacity, coherent) * this.values.opacity * this.reveal,
       time: frame.time,
+      colorMode: frame.colorMode,
     }, settings);
 
     this.group.visible = true;

@@ -78,6 +78,7 @@ export interface CloudFrame {
   ambientWaveStrength: number;
   opacity: number;
   time: number;
+  colorMode: number;
 }
 
 type CloudUniforms = ReturnType<typeof createUniforms>;
@@ -91,7 +92,7 @@ function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: n
     gradientStep: { value: new Vector2(...gradientStep(resolution)) },
     planeSize: { value: new Vector2(planeWidth, PLANE_HEIGHT) },
     columns: { value: sprite.columns },
-    attenuationBase: { value: CAMERA_Z / 100 },
+    sizeAttenuation: { value: 3 * CAMERA_Z },
     colorGain: { value: COLOR_GAIN },
     opacityBoost: { value: OPACITY_BOOST },
     alphaClip: { value: ALPHA_CLIP },
@@ -104,23 +105,13 @@ function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: n
     ambientWaveStrength: { value: 0 },
     opacity: { value: 0 },
     time: { value: 0 },
+    colorMode: { value: 0 },
     pointSize: { value: 0 },
-    depthSizing: { value: 0 },
-    sizeAttenuation: { value: true },
     edgeThreshold: { value: 0 },
     ambientWaveFrequency: { value: 0 },
     ambientWaveSpeed: { value: 0 },
     ambientWaveDepthInfluence: { value: 0 },
     ambientWaveLateral: { value: 0 },
-    depthOpacity: { value: false },
-    pointShape: { value: 0 },
-    colorMode: { value: 0 },
-    showDepth: { value: false },
-    showEdges: { value: false },
-    showDensity: { value: false },
-    dofEnable: { value: false },
-    dofFocal: { value: 0 },
-    dofStrength: { value: 0 },
   };
 }
 
@@ -188,23 +179,13 @@ export class PointCloud {
     u.ambientWaveStrength.value = frame.ambientWaveStrength;
     u.opacity.value = frame.opacity;
     u.time.value = frame.time;
+    u.colorMode.value = frame.colorMode;
     u.pointSize.value = settings.pointSize;
-    u.depthSizing.value = settings.depthSizing;
-    u.sizeAttenuation.value = settings.sizeAttenuation;
     u.edgeThreshold.value = settings.edgeThreshold;
     u.ambientWaveFrequency.value = settings.ambientWaveFrequency;
     u.ambientWaveSpeed.value = settings.ambientWaveSpeed;
     u.ambientWaveDepthInfluence.value = settings.ambientWaveDepthInfluence;
     u.ambientWaveLateral.value = settings.ambientWaveLateral;
-    u.depthOpacity.value = settings.depthOpacity;
-    u.pointShape.value = settings.pointShape;
-    u.colorMode.value = settings.colorMode;
-    u.showDepth.value = settings.showDepth;
-    u.showEdges.value = settings.showEdges;
-    u.showDensity.value = settings.showDensity;
-    u.dofEnable.value = settings.dofEnable;
-    u.dofFocal.value = settings.dofFocal;
-    u.dofStrength.value = settings.dofStrength;
   }
 
   dispose(): void {

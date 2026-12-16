@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadAtlas } from '../../static/ts/point-cloud/atlas';
 import { pointUvs } from '../../static/ts/point-cloud/cloud';
 import { ease, naturalCoherence, viewportPosition, wrapFrame } from '../../static/ts/point-cloud/math';
+import { isColorModeKey } from '../../static/ts/point-cloud/scene';
 import { atlasUrl, chooseResolution, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
 import { projectSlugFromSceneUrl, sceneUrl } from '../../static/ts/point-cloud/url';
 
@@ -104,7 +105,7 @@ describe('motion', () => {
 
 describe('scene URLs', () => {
   it('names a project by path, under whatever base the page has', () => {
-    expect(projectSlugFromSceneUrl('/test/surf?titles=1', '/test')).toBe('surf');
+    expect(projectSlugFromSceneUrl('/test/surf?controls=1', '/test')).toBe('surf');
     expect(projectSlugFromSceneUrl('/surf', '')).toBe('surf');
     expect(projectSlugFromSceneUrl('/', '')).toBeNull();
     expect(projectSlugFromSceneUrl('/test/lead-me-home', '/test')).toBe('lead-me-home');
@@ -112,8 +113,26 @@ describe('scene URLs', () => {
     expect(projectSlugFromSceneUrl('/testing/surf', '/test')).toBeNull();
   });
 
-  it('keeps the switches and the drafts view', () => {
-    window.history.replaceState(null, '', '/test?titles=1&show_drafts=true&utm=x');
-    expect(sceneUrl('surf', '/test')).toBe('http://localhost/test/surf?show_drafts=true&titles=1');
+  it('keeps the panel switch and the drafts view', () => {
+    window.history.replaceState(null, '', '/test?controls=1&show_drafts=true&utm=x');
+    expect(sceneUrl('surf', '/test')).toBe('http://localhost/test/surf?show_drafts=true&controls=1');
+  });
+});
+
+describe('the colour mode key', () => {
+  it('is a bare 1, and not one being typed', () => {
+    const answers: boolean[] = [];
+    const listen = (event: KeyboardEvent) => answers.push(isColorModeKey(event));
+    document.addEventListener('keydown', listen);
+    document.body.innerHTML = '<input>';
+    const press = (target: Element, init: KeyboardEventInit) => (
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }))
+    );
+    press(document.body, { key: '1' });
+    press(document.body, { key: '2' });
+    press(document.body, { key: '1', metaKey: true });
+    press(document.querySelector('input')!, { key: '1' });
+    document.removeEventListener('keydown', listen);
+    expect(answers).toEqual([true, false, false, false]);
   });
 });

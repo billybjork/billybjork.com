@@ -14,55 +14,31 @@ export interface Settings {
   opacityEdge: number;
   /** Below 1 widens the coherent zone around the centre, above 1 narrows it. */
   transitionCurve: number;
-  /** 0 soft, 1 circle, 2 square. */
-  pointShape: number;
-  sizeAttenuation: boolean;
-  depthSizing: number;
-  depthOpacity: boolean;
   ambientWaveStrength: number;
   ambientWaveFrequency: number;
   ambientWaveSpeed: number;
   ambientWaveDepthInfluence: number;
   ambientWaveLateral: number;
-  dofEnable: boolean;
-  dofFocal: number;
-  dofStrength: number;
-  /** 0 original, 1 depth, 2 normal, 3 blend. */
-  colorMode: number;
-  showDepth: boolean;
-  showEdges: boolean;
-  showDensity: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  pointDensity: 0.5,
-  pointSize: 2,
-  depthAmount: 25,
-  depthAmountCenter: 8,
-  tiltRange: 20,
-  mouseParallax: 12,
-  edgeScatter: 0.8,
+  pointDensity: 0.4,
+  pointSize: 1.5,
+  depthAmount: 60,
+  depthAmountCenter: 5,
+  tiltRange: 25,
+  mouseParallax: 8,
+  edgeScatter: 1,
   edgeScatterCenter: 0,
-  edgeThreshold: 0.15,
+  edgeThreshold: 0.2,
   opacity: 1,
   opacityEdge: 0.85,
-  transitionCurve: 0.6,
-  pointShape: 0,
-  sizeAttenuation: true,
-  depthSizing: 1.2,
-  depthOpacity: false,
-  ambientWaveStrength: 0.22,
-  ambientWaveFrequency: 13,
-  ambientWaveSpeed: 0.7,
-  ambientWaveDepthInfluence: 0.085,
-  ambientWaveLateral: 0.25,
-  dofEnable: false,
-  dofFocal: 0.5,
-  dofStrength: 1,
-  colorMode: 0,
-  showDepth: false,
-  showEdges: false,
-  showDensity: false,
+  transitionCurve: 1.5,
+  ambientWaveStrength: 0.49,
+  ambientWaveFrequency: 9.5,
+  ambientWaveSpeed: 0.85,
+  ambientWaveDepthInfluence: 0.25,
+  ambientWaveLateral: 0.65,
 };
 
 /** The same cloud, holding still: flat, whole, and with nothing that follows scroll, pointer or time. */
@@ -78,6 +54,9 @@ export function withoutMotion(settings: Settings): Settings {
     opacityEdge: settings.opacity,
   };
 }
+
+/** What the points show: the picture, its depth, or which way each surface faces. The `1` key goes through them. */
+export const COLOR_MODES = ['original', 'depth', 'normal'] as const;
 
 export const CAMERA_FOV = 50;
 export const CAMERA_Z = 100;

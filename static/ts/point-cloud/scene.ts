@@ -1,8 +1,9 @@
+import { isEditingActive } from '../core/edit-state';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { loadAtlas } from './atlas';
 import { readCards, type Card } from './card';
 import { PointCloud } from './cloud';
-import { withoutMotion, type Settings } from './config';
+import { COLOR_MODES, withoutMotion, type Settings } from './config';
 import { clamp, ease } from './math';
 import { ProjectTransitions } from './projects';
 import { SharedRenderer } from './renderer';
@@ -21,6 +22,12 @@ const STARTUP_SETTLE_MS = 900;
 const MAX_SPRITE_SPEED = 30;
 const SCROLL_PX_PER_SPRITE_FRAME = 15;
 const SCROLL_SPEED_RATE = 0.35;
+
+/** Not while typing: the header's dialogs and the panel take digits too. */
+export function isColorModeKey(event: KeyboardEvent): boolean {
+  if (event.key !== '1' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return false;
+  return !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'));
+}
 
 interface CloudSlot {
   card: Card;
@@ -53,6 +60,7 @@ export class PointCloudScene {
   private lastScrollTime = performance.now();
   private pointerX = 0;
   private pointerY = 0;
+  private colorMode = 0;
 
   constructor(listScene: HTMLElement, private readonly settings: Settings) {
     this.cards = readCards(listScene);
@@ -129,6 +137,7 @@ export class PointCloudScene {
 
   private watchInput(): void {
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    document.addEventListener('keydown', (event) => this.onKeyDown(event));
     window.addEventListener('pointermove', (event) => {
       if (event.pointerType !== 'mouse') return;
       this.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
@@ -138,6 +147,13 @@ export class PointCloudScene {
       this.pointerX = 0;
       this.pointerY = 0;
     });
+  }
+
+  /** An easter egg: `1` recolours every cloud by the next of COLOR_MODES. */
+  private onKeyDown(event: KeyboardEvent): void {
+    if (!isColorModeKey(event) || this.projects.isDetailOpen || isEditingActive()) return;
+    this.colorMode = (this.colorMode + 1) % COLOR_MODES.length;
+    this.wake();
   }
 
   /** Scrolling plays the sprites, and they coast to a stop after it. */
@@ -263,6 +279,7 @@ export class PointCloudScene {
       pointerX: this.pointerX,
       pointerY: this.pointerY,
       settings: this.reducedMotion ? withoutMotion(this.settings) : this.settings,
+      colorMode: this.colorMode,
       reducedMotion: this.reducedMotion,
     };
     let drew = false;

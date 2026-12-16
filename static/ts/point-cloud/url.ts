@@ -1,8 +1,5 @@
 import { withShowDrafts } from '../core/show-drafts';
 
-/** Switches for looking at the page, which opening and closing a project must not lose. */
-const KEPT_PARAMS = ['controls', 'titles'];
-
 /** The project a URL opens: `/slug`, under the page's base path if it has one. */
 export function projectSlugFromSceneUrl(href: string, basePath: string): string | null {
   const { pathname } = new URL(href, window.location.origin);
@@ -18,10 +15,9 @@ export function projectSlugFromSceneUrl(href: string, basePath: string): string 
 export function sceneUrl(slug: string | null, basePath: string): string {
   const url = new URL(withShowDrafts(slug ? `${basePath}/${encodeURIComponent(slug)}` : basePath || '/'));
   const current = new URLSearchParams(window.location.search);
-  KEPT_PARAMS.forEach((name) => {
-    const value = current.get(name);
-    if (value !== null) url.searchParams.set(name, value);
-  });
+  // The tuning panel's switch, which opening and closing a project must not lose.
+  const controls = current.get('controls');
+  if (controls !== null) url.searchParams.set('controls', controls);
   // Opening the project the URL already names keeps the heading it points at.
   if (slug && projectSlugFromSceneUrl(window.location.href, basePath) === slug) {
     url.hash = window.location.hash;
