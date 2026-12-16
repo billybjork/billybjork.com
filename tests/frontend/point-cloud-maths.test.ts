@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadAtlas } from '../../static/ts/point-cloud/atlas';
 import { pointUvs } from '../../static/ts/point-cloud/cloud';
 import { ease, naturalCoherence, viewportPosition, wrapFrame } from '../../static/ts/point-cloud/math';
-import { atlasUrl, chooseResolution, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
+import { atlasUrl, chooseResolution, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
 import { projectSlugFromSceneUrl, sceneUrl } from '../../static/ts/point-cloud/url';
 
 function resolution(width: number) {
@@ -44,9 +44,22 @@ describe('choosing an atlas', () => {
   });
 
   it('spaces points the same from either atlas', () => {
-    expect(pointStride(640, 0.5)).toBe(2);
-    expect(pointStride(320, 0.5)).toBe(1);
+    expect(pointStride(resolution(640), 0.5)).toBe(2);
+    expect(pointStride(resolution(320), 0.5)).toBe(1);
     expect(pointUvs(640, 480, 2).length).toBe(pointUvs(320, 240, 1).length);
+  });
+
+  it('treats a portrait frame as a landscape one on its side', () => {
+    const turned = (width: number) => {
+      const { frame_width, frame_height, ...rest } = resolution(width);
+      return { ...rest, frame_width: frame_height, frame_height: frame_width };
+    };
+    const portrait = { ...SPRITE, resolutions: { large: turned(640), small: turned(320) } };
+    expect(chooseResolution(portrait, DESKTOP)?.frame_height).toBe(320);
+    expect(chooseResolution(portrait, { ...DESKTOP, density: 0.55 })?.frame_height).toBe(640);
+    expect(pointStride(turned(640), 0.5)).toBe(2);
+    expect(gradientStep(resolution(320))).toEqual([1 / 640, 1 / 480]);
+    expect(gradientStep(turned(320))).toEqual([1 / 480, 1 / 640]);
   });
 
   it('puts points on texel centres', () => {

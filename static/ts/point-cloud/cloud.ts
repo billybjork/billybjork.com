@@ -11,7 +11,7 @@ import {
 import { disposeAtlas, type Atlas } from './atlas';
 import { CAMERA_Z, PLANE_HEIGHT, type Settings } from './config';
 import { depthPrepassFragmentShader, fragmentShader, vertexShader } from './shaders';
-import { pointStride, REFERENCE_FRAME_WIDTH } from './sprites';
+import { gradientStep, pointStride } from './sprites';
 
 /** Makes up for the darkening of soft points drawn over a strict depth pass. */
 const COLOR_GAIN = 1.18;
@@ -83,14 +83,12 @@ export interface CloudFrame {
 type CloudUniforms = ReturnType<typeof createUniforms>;
 
 function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: number) {
-  const aspectRatio = resolution.frame_width / resolution.frame_height;
   return {
     rgbAtlas: { value: rgb },
     depthAtlas: { value: depth },
     atlasSize: { value: new Vector2(resolution.sheet_width, resolution.sheet_height) },
     frameSize: { value: new Vector2(resolution.frame_width, resolution.frame_height) },
-    // In reference texels, not this atlas's, so the edges that scatter are the same from either.
-    gradientStep: { value: new Vector2(1 / REFERENCE_FRAME_WIDTH, aspectRatio / REFERENCE_FRAME_WIDTH) },
+    gradientStep: { value: new Vector2(...gradientStep(resolution)) },
     planeSize: { value: new Vector2(planeWidth, PLANE_HEIGHT) },
     columns: { value: sprite.columns },
     attenuationBase: { value: CAMERA_Z / 100 },
@@ -168,7 +166,7 @@ export class PointCloud {
 
   setDensity(density: number): void {
     const { frame_width: width, frame_height: height } = this.atlas.resolution;
-    const stride = pointStride(width, density);
+    const stride = pointStride(this.atlas.resolution, density);
     const key = `${width}x${height}@${stride}`;
     if (key === this.geometryKey) return;
 

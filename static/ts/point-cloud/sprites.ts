@@ -20,8 +20,14 @@ export interface RgbdSprite {
   resolutions: Record<string, SpriteResolution>;
 }
 
-/** The frame width `pointDensity` is relative to, so a density means the same cloud from any atlas. */
-export const REFERENCE_FRAME_WIDTH = 640;
+/** The longer edge `pointDensity` is relative to, so a density means the same cloud from any atlas, landscape or portrait. */
+const REFERENCE_EDGE = 640;
+
+type FrameSize = Pick<SpriteResolution, 'frame_width' | 'frame_height'>;
+
+function longerEdge({ frame_width, frame_height }: FrameSize): number {
+  return Math.max(frame_width, frame_height);
+}
 
 /** A screen this narrow shows the cloud too small for a larger atlas to add anything. */
 const SMALL_SCREEN_WIDTH = 640;
@@ -45,16 +51,22 @@ export function chooseResolution(
   const usable = Object.values(sprite.resolutions)
     .filter((resolution) => resolution.frame_width > 0 && resolution.frame_height > 0
       && Math.max(resolution.sheet_width, resolution.sheet_height) <= options.maxTextureSize)
-    .sort((a, b) => a.frame_width - b.frame_width);
+    .sort((a, b) => longerEdge(a) - longerEdge(b));
   if (options.viewportWidth <= SMALL_SCREEN_WIDTH) return usable[0] ?? null;
 
-  const pointsAcross = REFERENCE_FRAME_WIDTH * options.density;
-  return usable.find((resolution) => resolution.frame_width >= pointsAcross) ?? usable.at(-1) ?? null;
+  const pointsAlong = REFERENCE_EDGE * options.density;
+  return usable.find((resolution) => longerEdge(resolution) >= pointsAlong) ?? usable.at(-1) ?? null;
 }
 
-/** How many texels apart the points sit in a frame this wide. */
-export function pointStride(frameWidth: number, density: number): number {
-  return Math.max(1, Math.round(frameWidth / (REFERENCE_FRAME_WIDTH * clamp(density, 0.01, 1))));
+/** How many texels apart the points sit. */
+export function pointStride(frame: FrameSize, density: number): number {
+  return Math.max(1, Math.round(longerEdge(frame) / (REFERENCE_EDGE * clamp(density, 0.01, 1))));
+}
+
+/** One reference texel, as a fraction of the frame each way: the same edges scatter whichever atlas is loaded. */
+export function gradientStep(frame: FrameSize): [x: number, y: number] {
+  const texels = longerEdge(frame) / REFERENCE_EDGE;
+  return [texels / frame.frame_width, texels / frame.frame_height];
 }
 
 export function atlasUrl(sprite: RgbdSprite, file: string): string {
