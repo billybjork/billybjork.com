@@ -1,7 +1,9 @@
 """Video Depth Anything on a Modal GPU: frames in, one depth map per frame out.
 
 The caller sends the frames it will put in the colour atlas, so depth and colour
-cannot drift apart.
+cannot drift apart. media/rgbd.py calls the deployed app; an idle one costs nothing.
+
+    just rgbd-deploy        after any change here
 """
 from __future__ import annotations
 

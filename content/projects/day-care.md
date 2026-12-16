@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/day_care___hyland_hills/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/day-care_1772496826.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/day-care_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/day-care_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

@@ -236,18 +236,14 @@ dependencies = [
     { name = "jinja2" },
     { name = "lxml" },
     { name = "markdown" },
+    { name = "modal" },
+    { name = "numpy" },
     { name = "pillow" },
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-rgbd = [
-    { name = "modal" },
-    { name = "numpy" },
 ]
 
 [package.metadata]
@@ -259,18 +255,14 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "lxml", specifier = ">=6.0.2" },
     { name = "markdown", specifier = ">=3.9" },
+    { name = "modal", specifier = ">=1.7" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "pydantic", specifier = ">=2.12.5" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "uvicorn", specifier = ">=0.39.0" },
-]
-
-[package.metadata.requires-dev]
-rgbd = [
-    { name = "modal", specifier = ">=1.0" },
-    { name = "numpy", specifier = ">=2.0" },
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ of the custom domains.
 | Registrar | Squarespace Domains (migrated from Google Domains) | Squarespace, signed in with Billy's personal Google account |
 | Email | Google Workspace | Workspace Admin console |
 | Media | S3 behind CloudFront (`CLOUDFRONT_DOMAIN`); answers any origin with CORS headers, which the point clouds need | AWS |
-| Point-cloud depth | Modal GPU, app `rgbd-depth`, run from a laptop by `just rgbd`; nothing is deployed there | `tools/rgbd/depth_modal.py`, `~/.modal.toml` |
+| Point-cloud depth | Modal GPU, app `rgbd-depth`, called by the site after a save and by `just rgbd`; costs nothing idle | `tools/rgbd/depth_modal.py`, deployed with `just rgbd-deploy`; token in Railway as `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`, in `~/.modal.toml` locally |
 
 ## DNS
 

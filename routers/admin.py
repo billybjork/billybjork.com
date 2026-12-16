@@ -14,6 +14,7 @@ from cms.projects import (
     ProjectVideo,
     delete_project,
     load_project,
+    project_write_lock,
     referenced_asset_urls,
     rename_project,
     save_project,
@@ -22,6 +23,7 @@ from cms.projects import (
 from edit_auth import require_edit_mode
 from media.hero_sessions import live_hero_sets
 from media.keys import hero_folder, hero_root
+from media.rgbd import build_after_save
 from object_storage import extract_public_asset_urls, object_keys
 
 logger = logging.getLogger(__name__)
@@ -145,7 +147,7 @@ def _apply_project_save(data: dict[str, Any]):
     if conflict:
         return conflict
 
-    video = ProjectVideo.from_stored(data.get("video"))
+    video = ProjectVideo.from_stored(data.get("video")).with_rgbd_of(old_project.video)
     frontmatter = _project_frontmatter(data, slug, video)
     markdown_content = _markdown_field(data)
 
@@ -160,6 +162,7 @@ def _apply_project_save(data: dict[str, Any]):
     new_refs = referenced_asset_urls(markdown_content, video, frontmatter.get("og_image"))
     removed = old_project.asset_urls | _cleanup_candidates(data.get("cleanup_candidates"))
     _cleanup_unused(object_keys(removed - new_refs), original_slug)
+    build_after_save(slug, video)
 
     return {"success": True, "slug": slug, "revision": load_project(slug).revision, "synced": synced}
 
@@ -174,7 +177,13 @@ async def get_project(slug: str):
 
 @router.post("/save-project")
 async def save_project_endpoint(request: Request):
-    return await asyncio.to_thread(_apply_project_save, await _json_object(request))
+    data = await _json_object(request)
+
+    def save():
+        with project_write_lock:
+            return _apply_project_save(data)
+
+    return await asyncio.to_thread(save)
 
 
 @router.post("/create-project")
@@ -209,7 +218,11 @@ def _apply_project_delete(slug: str) -> None:
 
 @router.delete("/project/{slug}")
 async def delete_project_endpoint(slug: str):
-    await asyncio.to_thread(_apply_project_delete, slug)
+    def delete():
+        with project_write_lock:
+            _apply_project_delete(slug)
+
+    await asyncio.to_thread(delete)
     return {"success": True}
 
 

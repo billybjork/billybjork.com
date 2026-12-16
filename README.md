@@ -10,7 +10,7 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | --- | --- |
 | `main.py` | `create_app()`: wiring, startup, error pages |
 | `routers/` | HTTP: `pages` (public site), `media` (`/media/*`), `feed`, `auth`, `admin` (content APIs), `admin_media` (upload and video APIs), `valentine` |
-| `experiments/point_cloud/` | The `/test` point-cloud page: route, templates, RGBD sprites, tools |
+| `experiments/point_cloud/` | The `/test` point-cloud page: route and templates |
 | `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py` | Who may edit, who is asking, page-view stats, Jinja setup |
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
@@ -74,11 +74,11 @@ pinned: false
 og_image: https://cdn.example.com/images/custom-og.webp # optional
 video:
   hls: https://cdn.example.com/videos/slug/1700000000/master.m3u8
-  thumbnail: https://cdn.example.com/images/thumbnails/slug_1700000000.webp # always frame 0
+  thumbnail: https://cdn.example.com/images/thumbnails/slug_1700000000.webp # the first frame of the sprite range
   spriteSheet: https://cdn.example.com/images/sprite-sheets/slug_1700000000_sprite_sheet.jpg
   sprite_start: 12.5 # the range picked in the editor, in seconds
   sprite_duration: 3.0
-  rgbd: # written by `just rgbd slug --publish`; without it the project shows its still thumbnail
+  rgbd: # written by the server after a save, or `just rgbd slug --publish`; without it the project shows its still thumbnail
     base_url: https://cdn.example.com/images/rgbd/slug/1700000000
     frames: 30
     columns: 5
@@ -105,8 +105,8 @@ Saves use optimistic locking: a request carries `base_revision`, a mismatch retu
 | --- | --- | --- |
 | Images | Resize (max 2000px) | WebP @ 80%, deduplicated by content |
 | Content videos | Compress | MP4 @ 720p, crf 28 |
-| Hero videos | Full pipeline | HLS ladder, sprite sheet, poster of frame 0 |
+| Hero videos | Full pipeline | HLS ladder, sprite sheet, poster of the range's first frame |
 
-Point-cloud atlases: `just rgbd <slug>` cuts the project's sprite range at 10 fps, estimates depth on a Modal GPU, and writes colour and greyscale depth AVIF atlases to `.local/rgbd/<slug>/`, none over 4096 px on an edge. `--publish` uploads them and records them in the frontmatter. It pulls `content/` from the bucket first; the running site picks the change up at its next deploy.
+Point-cloud atlases (`media/rgbd.py`): the project's sprite range at 10 fps, with depth estimated on a Modal GPU, as colour and greyscale depth AVIF atlases, none over 4096 px on an edge. With `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` set, saving a new hero video or sprite range builds them in the background, at about 2 cents a time; a clip that fails is not retried until the app restarts. `just rgbd <slug>` builds them by hand into `.local/rgbd/<slug>/`. `--publish` uploads them and records them in the frontmatter. It pulls `content/` from the bucket first; the running site picks the change up at its next deploy.
 
 `media/keys.py` defines the object keys. Hero video files are deleted only when no content references them and no encode is writing them; a project's hero folder need not match its slug.

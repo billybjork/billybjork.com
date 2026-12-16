@@ -12,17 +12,12 @@ dependencies = [
     "jinja2>=3.1.6",
     "lxml>=6.0.2",
     "markdown>=3.9",
+    "modal>=1.7",
+    "numpy>=2.0",
     "pillow>=11.0.0",
     "pydantic>=2.12.5",
     "python-dotenv>=1.2.1",
     "python-multipart>=0.0.20",
     "pyyaml>=6.0.3",
     "uvicorn>=0.39.0",
-]
-
-[dependency-groups]
-# tools/rgbd only; production never installs these.
-rgbd = [
-    "modal>=1.0",
-    "numpy>=2.0",
 ]

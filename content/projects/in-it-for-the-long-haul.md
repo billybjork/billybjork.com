@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/in_it_for_the_long_haul/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/in-it-for-the-long-haul_1772496850.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/in-it-for-the-long-haul_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/in_it_for_the_long_haul_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
