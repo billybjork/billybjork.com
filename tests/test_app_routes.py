@@ -1,5 +1,9 @@
+import json
 import unittest
 
+from bs4 import BeautifulSoup
+
+from analytics import get_project_stats
 from tests.support import managed_test_app
 
 
@@ -125,6 +129,37 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             response = app.client.get("/me")
             self.assertEqual(response.status_code, 200)
             self.assertIn("About integration body", response.text)
+
+    def test_opening_a_project_counts_a_view_and_prefetching_it_does_not(self) -> None:
+        with managed_test_app() as app:
+            def views() -> int:
+                return get_project_stats("sample-project")["total_views"]
+
+            prefetched = app.client.get("/sample-project?_partial=1&_prefetch=1")
+            self.assertIn("Seed project body", prefetched.text)
+            self.assertEqual(views(), 0)
+            app.client.get("/sample-project")
+            self.assertEqual(views(), 0)
+            app.client.get("/sample-project?_partial=1")
+            self.assertEqual(views(), 1)
+
+    def test_point_cloud_page_inlines_sprite_metadata_and_keeps_its_controls_to_editors(self) -> None:
+        with managed_test_app() as app:
+            (app.projects_dir / "surf.md").write_text(
+                "---\nname: Surf\nslug: surf\ndate: 2024-01-15\n---\n\nBody\n", encoding="utf-8"
+            )
+            page = BeautifulSoup(app.client.get("/test").text, "html.parser")
+            rgbd = json.loads(page.select_one('[data-slug="surf"]')["data-rgbd"])
+            self.assertTrue({"base_url", "frames", "columns", "rows", "resolutions"} <= rgbd.keys())
+            for resolution in rgbd["resolutions"].values():
+                for file in (resolution["rgb_file"], resolution["depth_file"]):
+                    self.assertEqual(app.client.get(f"{rgbd['base_url']}/{file}").status_code, 200, file)
+
+            self.assertIsNone(page.select_one("#controls-panel"))
+            self.assertIn('id="controls-panel"', app.client.get("/test?controls=1").text)
+            self.assertNotIn("build/edit.js", app.client.get("/test").text)
+            app.login()
+            self.assertIn('id="controls-panel"', app.client.get("/test").text)
 
     def _add_draft(self, app) -> None:
         (app.projects_dir / "secret-draft.md").write_text(

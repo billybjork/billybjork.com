@@ -10,14 +10,14 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | --- | --- |
 | `main.py` | `create_app()`: wiring, startup, error pages |
 | `routers/` | HTTP: `pages` (public site), `media` (`/media/*`), `feed`, `auth`, `admin` (content APIs), `admin_media` (upload and video APIs), `valentine` |
-| `experiments/point_cloud/` | The self-contained `/test` prototype: route, templates, static files, tools |
+| `experiments/point_cloud/` | The `/test` point-cloud page: route, templates, RGBD sprites, tools |
 | `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py` | Who may edit, who is asking, page-view stats, Jinja setup |
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |
 | `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py` | The bucket and public URLs; settings; the bucket's layout and sprite format, shared by `cms` and `media` |
 | `tools/` | One-off scripts |
-| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `homepage/`, `about/`, `project/`, `edit/`, shared `core/` |
+| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `homepage/`, `about/`, `point-cloud/` (`/test`), `edit/`, with `project/` and `core/` shared |
 
 ## Setup
 
@@ -48,7 +48,7 @@ To move public asset hosts: copy objects preserving keys, set the new base and l
 
 ## Routes
 
-Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment), `/feed.xml`, `/media/*`, `/test`, `/will-you-be-my-valentine`.
+Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment and counts a view, which `&_prefetch=1` suppresses), `/feed.xml`, `/media/*`, `/test` (`?controls=1` for the tuning panel, `?titles=1` for titles in the list), `/will-you-be-my-valentine`.
 
 Editing: `/edit/login`, `/edit/logout`, `/api/*` (gated server-side by `edit_auth.require_edit_mode`). `Cmd/Ctrl+E` enters edit mode on project pages and `/me`.
 

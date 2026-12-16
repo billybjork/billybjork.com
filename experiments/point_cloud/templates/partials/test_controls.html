@@ -2,46 +2,53 @@
     <button class="controls-toggle" id="controls-toggle" title="Hide controls">×</button>
     <div class="controls-content">
         <div class="controls-section">
+            <button type="button" class="controls-copy" id="controls-copy">Copy settings</button>
+            <label>
+                <input type="checkbox" id="show-titles"> Titles and dates in the list
+            </label>
+        </div>
+
+        <div class="controls-section">
             <strong>Base Settings</strong>
             <label>
-                Point Density: <span id="density-val">0.5</span>
-                <input type="range" id="point-density" min="0.1" max="1.0" step="0.05" value="0.5">
+                Point Density: <output></output>
+                <input type="range" data-setting="pointDensity" data-digits="2" min="0.1" max="1.0" step="0.05">
             </label>
             <label>
-                Point Size: <span id="size-val">2.0</span>
-                <input type="range" id="point-size" min="0.5" max="8.0" step="0.25" value="2.0">
+                Point Size: <output></output>
+                <input type="range" data-setting="pointSize" data-digits="2" min="0.5" max="8.0" step="0.25">
             </label>
             <label>
-                Depth (Edge): <span id="depth-val">25</span>
-                <input type="range" id="depth-amount" min="0" max="60" value="25">
+                Depth (Edge): <output></output>
+                <input type="range" data-setting="depthAmount" data-digits="0" min="0" max="60">
             </label>
             <label>
-                Tilt Range: <span id="tilt-val">20</span>°
-                <input type="range" id="tilt-range" min="5" max="45" value="20">
+                Tilt Range: <output></output>°
+                <input type="range" data-setting="tiltRange" data-digits="0" min="5" max="45">
             </label>
             <label>
-                Mouse Parallax: <span id="parallax-val">12</span>
-                <input type="range" id="mouse-parallax" min="0" max="30" value="12">
+                Mouse Parallax: <output></output>
+                <input type="range" data-setting="mouseParallax" data-digits="0" min="0" max="30">
             </label>
         </div>
 
         <div class="controls-section">
             <strong>Viewport Coherence</strong>
             <label>
-                Depth (Center): <span id="depth-center-val">8</span>
-                <input type="range" id="depth-center" min="0" max="30" value="8">
+                Depth (Center): <output></output>
+                <input type="range" data-setting="depthAmountCenter" data-digits="0" min="0" max="30">
             </label>
             <label>
-                Scatter (Center): <span id="scatter-center-val">0.0</span>
-                <input type="range" id="scatter-center" min="0" max="1.0" step="0.05" value="0">
+                Scatter (Center): <output></output>
+                <input type="range" data-setting="edgeScatterCenter" data-digits="2" min="0" max="1.0" step="0.05">
             </label>
             <label>
-                Transition Curve: <span id="transition-curve-val">0.6</span>
-                <input type="range" id="transition-curve" min="0.2" max="2.0" step="0.1" value="0.6">
+                Transition Curve: <output></output>
+                <input type="range" data-setting="transitionCurve" data-digits="1" min="0.2" max="2.0" step="0.1">
             </label>
             <label>
-                Opacity (Edge): <span id="opacity-edge-val">0.85</span>
-                <input type="range" id="opacity-edge" min="0.3" max="1.0" step="0.05" value="0.85">
+                Opacity (Edge): <output></output>
+                <input type="range" data-setting="opacityEdge" data-digits="2" min="0.3" max="1.0" step="0.05">
             </label>
         </div>
 
@@ -49,79 +56,79 @@
             <strong>Point Cloud Style</strong>
             <label>
                 Point Shape:
-                <select id="point-shape">
-                    <option value="soft" selected>Soft/Gaussian</option>
-                    <option value="circle">Circle</option>
-                    <option value="square">Square</option>
+                <select data-setting="pointShape">
+                    <option value="0">Soft/Gaussian</option>
+                    <option value="1">Circle</option>
+                    <option value="2">Square</option>
                 </select>
             </label>
             <label>
-                <input type="checkbox" id="size-attenuation" checked> Size attenuation
+                <input type="checkbox" data-setting="sizeAttenuation"> Size attenuation
             </label>
             <label>
-                Depth Sizing: <span id="depth-sizing-val">1.2</span>
-                <input type="range" id="depth-sizing" min="1.0" max="2.0" step="0.05" value="1.2">
+                Depth Sizing: <output></output>
+                <input type="range" data-setting="depthSizing" data-digits="2" min="1.0" max="2.0" step="0.05">
             </label>
             <label>
-                Opacity (Center): <span id="opacity-val">1.0</span>
-                <input type="range" id="opacity" min="0.1" max="1.0" step="0.05" value="1.0">
+                Opacity (Center): <output></output>
+                <input type="range" data-setting="opacity" data-digits="2" min="0.1" max="1.0" step="0.05">
             </label>
             <label>
-                <input type="checkbox" id="depth-opacity"> Depth-based opacity
+                <input type="checkbox" data-setting="depthOpacity"> Depth-based opacity
             </label>
         </div>
 
         <div class="controls-section">
             <strong>Creative Effects</strong>
             <label>
-                Scatter (Edge): <span id="scatter-val">0.8</span>
-                <input type="range" id="edge-scatter" min="0" max="2.0" step="0.1" value="0.8">
+                Scatter (Edge): <output></output>
+                <input type="range" data-setting="edgeScatter" data-digits="1" min="0" max="2.0" step="0.1">
             </label>
             <label>
-                Scatter Threshold: <span id="edge-thresh-val">0.15</span>
-                <input type="range" id="edge-threshold" min="0.01" max="0.5" step="0.01" value="0.15">
+                Scatter Threshold: <output></output>
+                <input type="range" data-setting="edgeThreshold" data-digits="2" min="0.01" max="0.5" step="0.01">
             </label>
             <label>
-                Ambient Wave Strength: <span id="ambient-wave-strength-val">0.22</span>
-                <input type="range" id="ambient-wave-strength" min="0" max="0.8" step="0.01" value="0.22">
+                Ambient Wave Strength: <output></output>
+                <input type="range" data-setting="ambientWaveStrength" data-digits="2" min="0" max="0.8" step="0.01">
             </label>
             <label>
-                Ambient Wave Frequency: <span id="ambient-wave-frequency-val">13.0</span>
-                <input type="range" id="ambient-wave-frequency" min="2.0" max="28.0" step="0.5" value="13.0">
+                Ambient Wave Frequency: <output></output>
+                <input type="range" data-setting="ambientWaveFrequency" data-digits="1" min="2.0" max="28.0" step="0.5">
             </label>
             <label>
-                Ambient Wave Speed: <span id="ambient-wave-speed-val">0.70</span>
-                <input type="range" id="ambient-wave-speed" min="0.1" max="2.0" step="0.05" value="0.7">
+                Ambient Wave Speed: <output></output>
+                <input type="range" data-setting="ambientWaveSpeed" data-digits="2" min="0.1" max="2.0" step="0.05">
             </label>
             <label>
-                Ambient Wave Z Influence: <span id="ambient-wave-depth-influence-val">0.085</span>
-                <input type="range" id="ambient-wave-depth-influence" min="0" max="0.25" step="0.005" value="0.085">
+                Ambient Wave Z Influence: <output></output>
+                <input type="range" data-setting="ambientWaveDepthInfluence" data-digits="3" min="0" max="0.25" step="0.005">
             </label>
             <label>
-                Ambient Wave Lateral: <span id="ambient-wave-lateral-val">0.25</span>
-                <input type="range" id="ambient-wave-lateral" min="0" max="1.0" step="0.05" value="0.25">
+                Ambient Wave Lateral: <output></output>
+                <input type="range" data-setting="ambientWaveLateral" data-digits="2" min="0" max="1.0" step="0.05">
             </label>
             <label>
-                <input type="checkbox" id="dof-enable"> Depth of field
+                <input type="checkbox" data-setting="dofEnable"> Depth of field
             </label>
             <label>
-                DOF Focal Depth: <span id="dof-focal-val">0.5</span>
-                <input type="range" id="dof-focal" min="0" max="1.0" step="0.05" value="0.5">
+                DOF Focal Depth: <output></output>
+                <input type="range" data-setting="dofFocal" data-digits="2" min="0" max="1.0" step="0.05">
             </label>
             <label>
-                DOF Strength: <span id="dof-strength-val">1.0</span>
-                <input type="range" id="dof-strength" min="0.1" max="3.0" step="0.1" value="1.0">
+                DOF Strength: <output></output>
+                <input type="range" data-setting="dofStrength" data-digits="1" min="0.1" max="3.0" step="0.1">
             </label>
         </div>
 
         <div class="controls-section">
             <strong>Color Mode</strong>
             <label>
-                <select id="color-mode">
-                    <option value="original" selected>Original RGB</option>
-                    <option value="depth">Depth Colorized</option>
-                    <option value="normal">Normal Colorized</option>
-                    <option value="blend">Blend</option>
+                <select data-setting="colorMode">
+                    <option value="0">Original RGB</option>
+                    <option value="1">Depth Colorized</option>
+                    <option value="2">Normal Colorized</option>
+                    <option value="3">Blend</option>
                 </select>
             </label>
         </div>
@@ -129,13 +136,13 @@
         <div class="controls-section">
             <strong>Debug Views</strong>
             <label>
-                <input type="checkbox" id="show-depth"> Show depth
+                <input type="checkbox" data-setting="showDepth" data-one-of="debug"> Show depth
             </label>
             <label>
-                <input type="checkbox" id="show-edges"> Show edges
+                <input type="checkbox" data-setting="showEdges" data-one-of="debug"> Show edges
             </label>
             <label>
-                <input type="checkbox" id="show-density"> Show point density
+                <input type="checkbox" data-setting="showDensity" data-one-of="debug"> Show point density
             </label>
         </div>
     </div>

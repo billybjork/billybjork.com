@@ -69,7 +69,7 @@ class FrontendDependencyTests(unittest.TestCase):
         for path in (ROOT / "static/ts/core").rglob("*.ts"):
             imports = re.findall(r"""from\s+['"]([^'"]+)['"]""", path.read_text(encoding="utf-8"))
             for target in imports:
-                self.assertNotRegex(target, r"(^|/)(edit|homepage|project)/", f"{path.name} imports {target}")
+                self.assertNotRegex(target, r"(^|/)(edit|homepage|point-cloud|project)/", f"{path.name} imports {target}")
 
 
 if __name__ == "__main__":

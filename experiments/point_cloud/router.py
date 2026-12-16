@@ -7,21 +7,16 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
-from client_address import peer_is_loopback
 from cms.projects import ProjectInfo, load_project
-from templating import build_templates, versioned_url
+from edit_auth import is_edit_mode
+from templating import build_templates
 
 _HERE = Path(__file__).parent
 _PROJECTS_FILE = _HERE / "projects.json"
 _SPRITES_DIR = _HERE / "static" / "rgbd-sprites"
 
 
-def _point_cloud_static(path: str) -> str:
-    return versioned_url(f"/static/test/{path}", _HERE / "static" / path)
-
-
 _templates = build_templates(_HERE / "templates")
-_templates.env.globals["point_cloud_static"] = _point_cloud_static
 
 router = APIRouter()
 
@@ -29,8 +24,14 @@ router = APIRouter()
 @dataclass(frozen=True)
 class _PointCloudProject:
     project: ProjectInfo
-    sprite_id: str
+    rgbd: dict
     stage_aspect_ratio: float
+
+
+def _load_rgbd(sprite_id: str) -> dict:
+    """What the page needs to draw a project's point cloud: where its atlases are, and their metadata."""
+    metadata = json.loads((_SPRITES_DIR / sprite_id / "metadata.json").read_text(encoding="utf-8"))
+    return {"base_url": f"/static/test/rgbd-sprites/{sprite_id}", **metadata}
 
 
 def _load_projects() -> list[_PointCloudProject]:
@@ -39,13 +40,12 @@ def _load_projects() -> list[_PointCloudProject]:
         project = load_project(entry["slug"])
         if not project:
             continue
-        sprite_id = entry["sprite_id"]
-        metadata = json.loads((_SPRITES_DIR / sprite_id / "metadata.json").read_text(encoding="utf-8"))
+        rgbd = _load_rgbd(entry["sprite_id"])
         projects.append(
             _PointCloudProject(
                 project=project,
-                sprite_id=sprite_id,
-                stage_aspect_ratio=project.video.aspect_ratio or metadata["aspect_ratio"],
+                rgbd=rgbd,
+                stage_aspect_ratio=project.video.aspect_ratio or rgbd["aspect_ratio"],
             )
         )
     return projects
@@ -63,8 +63,8 @@ def _render(request: Request, initial_slug: str | None) -> HTMLResponse:
             "projects": projects,
             "page_title": "Point Cloud Shared Renderer Test",
             "page_meta_description": "Testing shared-canvas point cloud rendering from RGBD sprite sheets",
-            "is_dev_mode": peer_is_loopback(request),
-            "initial_project_slug": initial_slug,
+            "is_dev_mode": is_edit_mode(request),
+            "show_controls": is_edit_mode(request) or request.query_params.get("controls") == "1",
         },
     )
 

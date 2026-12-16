@@ -51,6 +51,13 @@ function loadHlsScript(): Promise<void> {
   return hlsScriptPromise;
 }
 
+/** Fetches hls.js ahead of an open that looks likely. */
+export function warmHlsScript(): void {
+  loadHlsScript().catch(() => {
+    // The open itself tries again and reports.
+  });
+}
+
 export function resetVideoElementSource(videoElement: HTMLVideoElement): void {
   videoElement.pause();
   videoElement.removeAttribute('src');

@@ -20,10 +20,8 @@ router = APIRouter()
 
 
 def _is_partial_request(request: Request) -> bool:
-    """The homepage fetches project details as fragments with `_partial`; /test uses the header."""
-    return request.query_params.get("_partial") == "1" or (
-        request.headers.get("X-Requested-With") == "XMLHttpRequest"
-    )
+    """Both list pages fetch project details as fragments with `_partial`."""
+    return request.query_params.get("_partial") == "1"
 
 
 def _homepage_cards(drafts_only: bool) -> list[ProjectCard]:
@@ -110,13 +108,15 @@ async def read_project(
 
     # Views count on the fragment only: opening a project, including by direct
     # entry, always fetches it, so counting full pages too would double-count.
-    background_tasks.add_task(
-        record_view,
-        project_slug,
-        client_ip(request),
-        request.headers.get("user-agent"),
-        request.headers.get("referer"),
-    )
+    # A `_prefetch` is only a pointer passing over a card.
+    if request.query_params.get("_prefetch") != "1":
+        background_tasks.add_task(
+            record_view,
+            project_slug,
+            client_ip(request),
+            request.headers.get("user-agent"),
+            request.headers.get("referer"),
+        )
 
     stats = None
     if is_edit_mode(request):

@@ -125,13 +125,12 @@ class FrontendMarkupTests(unittest.TestCase):
         with managed_test_app() as app:
             homepage = app.client.get("/").text
             self.assertIn("build/homepage.js", homepage)
-            self.assertNotIn("build/project.js", homepage)
+            self.assertNotIn("build/point-cloud.js", homepage)
 
             point_cloud = app.client.get("/test").text
-            self.assertIn("build/project.js", point_cloud)
-            self.assertIn("build/project.css", point_cloud)
+            self.assertIn("build/point-cloud.js", point_cloud)
+            self.assertIn("build/point-cloud.css", point_cloud)
             self.assertNotIn("build/homepage.js", point_cloud)
-            self.assertRegex(point_cloud, r"/static/test/test-page\.js\?v=\d+")
 
             valentine = app.client.get("/will-you-be-my-valentine").text
             self.assertRegex(valentine, r"/static/valentine/valentine\.js\?v=\d+")

@@ -1,0 +1,280 @@
+import { watchReducedMotion } from '../core/reduced-motion';
+import { loadAtlas } from './atlas';
+import { readCards, type Card } from './card';
+import { PointCloud } from './cloud';
+import { withoutMotion, type Settings } from './config';
+import { clamp, ease } from './math';
+import { ProjectTransitions } from './projects';
+import { SharedRenderer } from './renderer';
+import { chooseResolution, type SpriteResolution } from './sprites';
+
+/** Clouds load and unload by how many viewport heights away their cards are. The gap stops them flapping. */
+const LOAD_WITHIN = 1.5;
+const UNLOAD_BEYOND = 4;
+/** Depth and scatter reach this far past a card's box. */
+const DRAW_MARGIN_PX = 180;
+/** A stall longer than this counts as one frame, not as that much motion. */
+const MAX_FRAME_SECONDS = 0.1;
+const SCROLL_SETTLE_MS = 140;
+const STARTUP_SETTLE_MS = 900;
+
+const MAX_SPRITE_SPEED = 30;
+const SCROLL_PX_PER_SPRITE_FRAME = 15;
+const SCROLL_SPEED_RATE = 0.35;
+
+interface CloudSlot {
+  card: Card;
+  /** The atlas loaded or loading. */
+  resolution: SpriteResolution | null;
+  request: AbortController | null;
+  failed: boolean;
+}
+
+/**
+ * The page: one renderer drawing every card's cloud. A card shows its poster
+ * until its atlas has loaded, and whenever it has none.
+ */
+export class PointCloudScene {
+  private readonly cards: Card[];
+  private readonly slots: CloudSlot[];
+  private readonly projects: ProjectTransitions;
+  private renderer: SharedRenderer | null = null;
+  private contextLost = false;
+  private reducedMotion = false;
+
+  private frameRequest: number | null = null;
+  private lastFrameTime = 0;
+  private trackLayoutUntil = performance.now() + STARTUP_SETTLE_MS;
+  private layoutChanged = true;
+
+  private progress = 0;
+  private spriteSpeed = 0;
+  private lastScrollY = window.scrollY;
+  private lastScrollTime = performance.now();
+  private pointerX = 0;
+  private pointerY = 0;
+
+  constructor(listScene: HTMLElement, private readonly settings: Settings) {
+    this.cards = readCards(listScene);
+    this.slots = this.cards
+      .filter((card) => card.sprite)
+      .map((card) => ({ card, resolution: null, request: null, failed: false }));
+    this.projects = new ProjectTransitions(listScene, this.cards, {
+      settings: () => this.settings,
+      reducedMotion: () => this.reducedMotion,
+      trackLayout: (durationMs) => this.trackLayout(durationMs),
+      onSettled: () => this.updateResidency(),
+    });
+  }
+
+  init(canvas: HTMLCanvasElement): void {
+    watchReducedMotion((reduced) => {
+      this.reducedMotion = reduced;
+      this.wake();
+    });
+
+    try {
+      this.renderer = new SharedRenderer(canvas);
+      this.watchContext(canvas);
+      this.watchCards();
+      this.watchInput();
+    } catch (error) {
+      console.warn('No WebGL; the page keeps its posters:', error);
+    }
+
+    this.projects.init();
+    this.updateResidency();
+    this.wake();
+  }
+
+  /** A control changed a setting. */
+  applySettings(): void {
+    this.slots.forEach(({ card }) => card.thumbnail.setDensity(this.settings.pointDensity));
+    this.updateResidency();
+    this.wake();
+  }
+
+  private watchContext(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('webglcontextlost', () => {
+      this.contextLost = true;
+      this.slots.forEach((slot) => this.unload(slot));
+    });
+    // three has rebuilt its own state by the time this runs; it listens first.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.updateResidency();
+      this.wake();
+    });
+  }
+
+  private watchCards(): void {
+    const onResidency = (): void => this.updateResidency();
+    [LOAD_WITHIN, UNLOAD_BEYOND].forEach((viewports) => {
+      const margin = `${viewports * 100}% 0px`;
+      const observer = new IntersectionObserver(onResidency, { rootMargin: margin });
+      this.slots.forEach(({ card }) => observer.observe(card.item));
+    });
+
+    const onLayout = (): void => {
+      this.layoutChanged = true;
+      this.wake();
+    };
+    const sizes = new ResizeObserver(onLayout);
+    this.slots.forEach(({ card }) => sizes.observe(card.container));
+    window.addEventListener('resize', () => {
+      onLayout();
+      this.updateResidency();
+    });
+  }
+
+  private watchInput(): void {
+    window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      this.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
+      this.pointerY = (event.clientY / window.innerHeight) * 2 - 1;
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => {
+      this.pointerX = 0;
+      this.pointerY = 0;
+    });
+  }
+
+  /** Scrolling plays the sprites, and they coast to a stop after it. */
+  private onScroll(): void {
+    const now = performance.now();
+    const seconds = (now - this.lastScrollTime) / 1000;
+    if (seconds > 0 && !this.reducedMotion) {
+      const speed = clamp(
+        (window.scrollY - this.lastScrollY) / seconds / SCROLL_PX_PER_SPRITE_FRAME,
+        -MAX_SPRITE_SPEED,
+        MAX_SPRITE_SPEED
+      );
+      this.spriteSpeed = ease(this.spriteSpeed, speed, SCROLL_SPEED_RATE, Math.min(seconds, MAX_FRAME_SECONDS));
+    }
+    this.lastScrollY = window.scrollY;
+    this.lastScrollTime = now;
+    this.trackLayout(SCROLL_SETTLE_MS);
+  }
+
+  private trackLayout(durationMs: number): void {
+    this.trackLayoutUntil = Math.max(this.trackLayoutUntil, performance.now() + durationMs);
+    this.wake();
+  }
+
+  private updateResidency(): void {
+    const { renderer } = this;
+    // While a project is open the rest of the list is out of the layout, which says nothing about its distance.
+    if (!renderer || this.contextLost || this.projects.isDetailOpen) return;
+
+    const viewport = window.innerHeight;
+    this.slots.forEach((slot) => {
+      const { top, bottom, height } = slot.card.item.getBoundingClientRect();
+      if (height === 0) return;
+      const distance = Math.max(top - viewport, -bottom, 0) / viewport;
+      if (distance > UNLOAD_BEYOND) {
+        this.unload(slot);
+        slot.failed = false;
+      } else if (distance <= LOAD_WITHIN && !slot.failed) {
+        const resolution = chooseResolution(slot.card.sprite!, {
+          density: this.settings.pointDensity,
+          viewportWidth: window.innerWidth,
+          maxTextureSize: renderer.maxTextureSize,
+        });
+        if (resolution && resolution !== slot.resolution) void this.load(slot, resolution, renderer);
+      }
+    });
+  }
+
+  /** A cloud already there stays until its replacement is ready. */
+  private async load(slot: CloudSlot, resolution: SpriteResolution, renderer: SharedRenderer): Promise<void> {
+    slot.request?.abort();
+    const request = new AbortController();
+    slot.request = request;
+    slot.resolution = resolution;
+    try {
+      const atlas = await loadAtlas(slot.card.sprite!, resolution, request.signal);
+      slot.card.thumbnail.attachCloud(new PointCloud(atlas, this.settings.pointDensity), renderer);
+      slot.card.container.classList.add('pc-cloud-ready');
+      this.layoutChanged = true;
+      this.wake();
+    } catch (error) {
+      if (request.signal.aborted) return;
+      console.error(`No point cloud for ${slot.card.slug}; it keeps its poster:`, error);
+      slot.failed = true;
+    }
+  }
+
+  private unload(slot: CloudSlot): void {
+    slot.request?.abort();
+    slot.request = null;
+    slot.resolution = null;
+    slot.card.thumbnail.detachCloud();
+    slot.card.container.classList.remove('pc-cloud-ready');
+  }
+
+  private wake(): void {
+    if (this.frameRequest !== null || !this.renderer || this.contextLost) return;
+    this.lastFrameTime = performance.now();
+    this.frameRequest = requestAnimationFrame(() => this.onFrame());
+  }
+
+  private onFrame(): void {
+    this.frameRequest = null;
+    const { renderer } = this;
+    if (!renderer || this.contextLost) return;
+
+    const now = performance.now();
+    const deltaSeconds = Math.min((now - this.lastFrameTime) / 1000, MAX_FRAME_SECONDS);
+    this.lastFrameTime = now;
+    this.coast(deltaSeconds);
+
+    const tracking = now < this.trackLayoutUntil;
+    if (tracking || this.layoutChanged) this.measureCards();
+
+    const drew = this.draw(renderer, now / 1000, deltaSeconds);
+    // Nothing on screen: this frame cleared the canvas, and the next waits for something to change.
+    if (drew || tracking) this.frameRequest = requestAnimationFrame(() => this.onFrame());
+  }
+
+  private coast(deltaSeconds: number): void {
+    const slowing = (15 + Math.abs(this.spriteSpeed) * 0.1) * deltaSeconds;
+    this.spriteSpeed = Math.sign(this.spriteSpeed) * Math.max(0, Math.abs(this.spriteSpeed) - slowing);
+    this.progress += this.spriteSpeed * deltaSeconds;
+  }
+
+  private measureCards(): void {
+    this.layoutChanged = false;
+    this.slots.forEach(({ card: { thumbnail, container } }) => {
+      const rect = thumbnail.canDraw ? container.getBoundingClientRect() : null;
+      const onScreen = rect !== null && rect.height > 0
+        && rect.bottom > -DRAW_MARGIN_PX && rect.top < window.innerHeight + DRAW_MARGIN_PX
+        && rect.right > -DRAW_MARGIN_PX && rect.left < window.innerWidth + DRAW_MARGIN_PX;
+      thumbnail.rect = onScreen ? rect : null;
+    });
+  }
+
+  private draw(renderer: SharedRenderer, time: number, deltaSeconds: number): boolean {
+    renderer.resize();
+    const frame = {
+      progress: this.progress,
+      time,
+      deltaSeconds,
+      pointerX: this.pointerX,
+      pointerY: this.pointerY,
+      settings: this.reducedMotion ? withoutMotion(this.settings) : this.settings,
+      reducedMotion: this.reducedMotion,
+    };
+    let drew = false;
+    this.slots.forEach(({ card: { thumbnail } }) => {
+      if (thumbnail.rect && thumbnail.canDraw) {
+        thumbnail.update(frame, thumbnail.rect, renderer);
+        drew = true;
+      } else {
+        thumbnail.hide();
+      }
+    });
+    renderer.render();
+    return drew;
+  }
+}

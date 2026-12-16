@@ -1,8 +1,9 @@
 """
-The /test page: a point-cloud prototype rendered from RGBD sprite sheets.
+The /test page: projects as point clouds, rendered from RGBD sprite sheets.
 
-Everything it owns lives in this folder. The rest of the site does not import
-from it except `install`, called from main.create_app.
+Its Python, templates and sprites live here, its frontend in
+static/ts/point-cloud. The rest of the site does not import from this folder
+except `install`, called from main.create_app.
 """
 from pathlib import Path
 
