@@ -32,8 +32,13 @@ async function holdTopAt(element: Element, desiredTop: number, maxFrames: number
 }
 
 /** Changes the layout around `element` without it moving on screen. */
-export async function keepInPlace(element: Element, mutate: () => void, signal: AbortSignal): Promise<void> {
-  const top = topOf(element);
+export async function keepInPlace(
+  element: Element,
+  mutate: () => void,
+  signal: AbortSignal,
+  highestTop = -Infinity
+): Promise<void> {
+  const top = Math.max(topOf(element), highestTop);
   mutate();
   await holdTopAt(element, top, 10, signal);
 }

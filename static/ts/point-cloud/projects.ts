@@ -436,7 +436,8 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     await keepInPlace(card.item, () => {
       this.listScene.classList.toggle('pc-single-project-compact', compact);
       document.body.classList.toggle('pc-header-collapsed', compact);
-    }, signal);
+      // Closed from deep inside a long project, the card comes back into view instead of staying scrolled past.
+    }, signal, compact ? -Infinity : 0);
     this.link.trackLayout(320);
   }
 
