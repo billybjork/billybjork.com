@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/american_authors___beyond_the_barricade_sprite_sheet.jpg
   video_width: 1080
   video_height: 608
+  sprite_start: 57.75
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/american-authors-beyond-the-barricade/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 A day well spent, with American Authors.

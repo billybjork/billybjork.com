@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/weston_backcountry_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 22.85
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/weston-backcountry/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 youtube: https://www.youtube.com/watch?v=5ospnkt_FRI
 ---
 

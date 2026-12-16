@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/jovrnalism_in_doha_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 3.3
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/jovrnalism-in-doha/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 youtube: https://www.youtube.com/watch?v=4aZAQdx51RI
 ---
 

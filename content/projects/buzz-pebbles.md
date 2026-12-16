@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/Buzz-Pebbles-WalnutHouse_sprite_sheet.jpg
   video_width: 1440
   video_height: 1080
+  sprite_start: 72.167
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/buzz-pebbles/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x481
+    - 320x240
 youtube: https://youtu.be/1fJc1T5G3eo
 ---
 

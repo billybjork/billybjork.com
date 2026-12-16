@@ -6,6 +6,12 @@ pinned: false
 draft: false
 video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/VJD-Site_Demo_Desktop-1_sprite_sheet.jpg
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/rebuilt-vu-ja-de-website/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 320x180
 ---
 
 ![](https://d17y8p6t5eu2ht.cloudfront.net/images/project-content/VJD-Site_Demo_Desktop.gif)

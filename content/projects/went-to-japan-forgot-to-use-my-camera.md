@@ -16,6 +16,15 @@ video:
   fps: 20
   video_width: 1216
   video_height: 2160
+  sprite_start: 3.2
+  sprite_duration: 1.84
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/went-to-japan-forgot-to-use-my-camera/1797463022
+    frames: 18
+    columns: 6
+    sizes:
+    - 360x640
+    - 180x320
 ---
 
 ---

@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/wild-card_sprite_sheet.jpg
   video_width: 1280
   video_height: 720
+  sprite_start: 2274.3
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/wild-card/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 Covering a year of shenanigans, hammers, and broken bones Wild Card is a full-length snowboard film featuring a group of Minnesota teens finding new ways to slide on snow. Through the ups and downs of contests, urban missions, and park sessions, Wild Card is a search and destroy snowboard mission to devour all terrain in sight.

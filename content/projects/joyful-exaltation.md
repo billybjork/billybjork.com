@@ -16,6 +16,15 @@ video:
   fps: 20
   video_width: 1080
   video_height: 1350
+  sprite_start: 158.25
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/joyful-exaltation/1797463022
+    frames: 30
+    columns: 6
+    sizes:
+    - 513x640
+    - 256x320
 youtube: https://www.youtube.com/watch?v=9UkKPIJnDwo
 ---
 

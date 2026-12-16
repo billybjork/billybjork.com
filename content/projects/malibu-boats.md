@@ -6,6 +6,12 @@ pinned: false
 draft: false
 video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/malibu-boats_sprite_sheet.jpg
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/malibu-boats/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 320x180
 ---
 
 #### Video series created for Malibu Boats.

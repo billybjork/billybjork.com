@@ -41,7 +41,8 @@ from object_storage import public_asset_url, upload_file  # noqa: E402
 from tools.rgbd.encode import to_grey, write_atlases  # noqa: E402
 
 FPS = 10
-DEPTH_INPUT_LONG_EDGE = 1080
+# The longer edge the depth model works at for 16:9; more would only be uploaded and shrunk.
+FRAME_LONG_EDGE = 924
 WORK_DIR = ROOT / ".local" / "rgbd"
 
 
@@ -69,7 +70,7 @@ def choose_clip(project: ProjectInfo, start: float | None, duration: float | Non
 
 
 def _video_frames(clip: Clip, folder: Path) -> None:
-    edge = DEPTH_INPUT_LONG_EDGE
+    edge = FRAME_LONG_EDGE
     info = get_video_info(clip.source)
     subprocess.run(
         [
@@ -118,7 +119,7 @@ def _frames(project: ProjectInfo, clip: Clip, work: Path) -> list[Image.Image]:
 
 def _jpeg(frame: Image.Image) -> bytes:
     packed = io.BytesIO()
-    frame.save(packed, "JPEG", quality=95, subsampling=0)
+    frame.save(packed, "JPEG", quality=92, subsampling=0)
     return packed.getvalue()
 
 
@@ -198,7 +199,7 @@ def main() -> int:
 
         started = time.time()
         with app.run():
-            batches = [[_jpeg(frame) for frame in frames] for _, frames, _ in need_depth]
+            batches = ([_jpeg(frame) for frame in frames] for _, frames, _ in need_depth)
             results = Depth().infer.map(batches, return_exceptions=True)
             for (project, _, work), result in zip(need_depth, results, strict=True):
                 if isinstance(result, Exception):

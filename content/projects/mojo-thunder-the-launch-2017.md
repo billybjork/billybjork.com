@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/mojo_thunder____the_launch_2017_sprite_sheet.jpg
   video_width: 1080
   video_height: 640
+  sprite_start: 2.6
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/mojo-thunder-the-launch-2017/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x380
+    - 320x190
 ---
 
 The Launch 2017 presented by SnowboarderMag at Snow Summit, CA.

@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/lance_skiiiwalker_-__meanwhile_with_cloud__sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 8.5
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/lance-skiiiwalker-meanwhile-with-cloud/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 Lance Skiiiwalker and his 4 year old daughter, discussing the King Kong movie.

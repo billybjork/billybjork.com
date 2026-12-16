@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/lance_skiiiwalker_-_i_woke_up_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 5.133
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/lance-skiiiwalker-i-woke-up/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 Official music video for Lance Skiiiwalker's "I Woke Up"

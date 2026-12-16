@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/founder-stories-tiki_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 103.7
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/founder-stories-tiki-fredericksen/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 **From [OpenStore](https://open.store/blog/case-study-copenhagen-kid):**

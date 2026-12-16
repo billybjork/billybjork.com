@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/10k-lakes--_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 67.4
+  sprite_duration: 2.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/10000-lakes-wakesurf-open-2017/1797463022
+    frames: 20
+    columns: 4
+    sizes:
+    - 640x360
+    - 320x180
 youtube: https://www.youtube.com/watch?v=1oNObYqiw4Y
 ---
 

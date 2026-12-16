@@ -6,6 +6,12 @@ pinned: false
 draft: false
 video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/billy-bjork_site-scroll-grid_sprite_sheet.jpg
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/how-i-built-this/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 320x180
 ---
 
 ![](https://d17y8p6t5eu2ht.cloudfront.net/images/project-content/scroll-demo.gif)

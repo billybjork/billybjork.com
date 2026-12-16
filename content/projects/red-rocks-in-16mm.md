@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/red-rocks_sprite_sheet.jpg
   video_width: 1080
   video_height: 810
+  sprite_start: 100.2
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/red-rocks-in-16mm/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x481
+    - 320x240
 ---
 
 Climbing in Red Rock Canyon State Park 

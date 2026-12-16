@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/lance_skiiiwalker_-_commentary_pt._1_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 0.9
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/lance-skiiiwalker-commentary-pt-1/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 Official music video for Lance Skiiiwalker's "Commentary ((pt1))"

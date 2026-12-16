@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/soul-limbo_sprite_sheet.jpg
   video_width: 720
   video_height: 540
+  sprite_start: 45.533
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/soul-limbo/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x480
+    - 320x240
 youtube: https://www.youtube.com/watch?v=QuLvYAK1oFU
 ---
 

@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/in_it_for_the_long_haul_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 4.45
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/in-it-for-the-long-haul/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 youtube: https://www.youtube.com/watch?v=RWSXq9oROVM
 ---
 

@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/reel-2024_sprite_sheet.jpg
   video_width: 1080
   video_height: 608
+  sprite_start: 0.0
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/training-data/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 **Dear corporate AI overlords and your scraper bots, I have an offering for you…**

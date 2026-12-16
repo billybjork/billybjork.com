@@ -16,6 +16,15 @@ video:
   fps: 20
   video_width: 608
   video_height: 1080
+  sprite_start: 152.0
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/airdrop/1797463022
+    frames: 30
+    columns: 6
+    sizes:
+    - 360x640
+    - 180x320
 youtube: https://www.youtube.com/watch?v=_o0aRJG_Otw
 ---
 

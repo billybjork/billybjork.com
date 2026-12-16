@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/mezo_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 1.1
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/mezo/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 Showcasing an alternate future where the conquistadors didn't colonize Mesoamerica @ VRLA Expo 2018.

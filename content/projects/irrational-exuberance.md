@@ -16,6 +16,15 @@ video:
   fps: 20
   video_width: 864
   video_height: 1080
+  sprite_start: 28.95
+  sprite_duration: 2.95
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/irrational-exuberance/1797463022
+    frames: 30
+    columns: 6
+    sizes:
+    - 513x640
+    - 256x320
 youtube: https://www.youtube.com/watch?v=ChUmGspSMMU
 ---
 

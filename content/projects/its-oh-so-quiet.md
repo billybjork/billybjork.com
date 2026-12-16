@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/its_oh_so_quiet_sprite_sheet.jpg
   video_width: 1080
   video_height: 664
+  sprite_start: 16.1
+  sprite_duration: 3.0
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/its-oh-so-quiet/1797463022
+    frames: 30
+    columns: 5
+    sizes:
+    - 640x393
+    - 320x197
 youtube: https://www.youtube.com/watch?v=zKlkEkis0iM
 ---
 

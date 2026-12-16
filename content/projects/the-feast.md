@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/the_feast___full_movie_sprite_sheet.jpg
   video_width: 1080
   video_height: 608
+  sprite_start: 291.133
+  sprite_duration: 3.1
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/the-feast/1797463022
+    frames: 31
+    columns: 4
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 After munching on on Breakfast, Lunch, and Dinner, the biggest treat of the Young & Hungry series is THE FEAST. Rapid and raw, all killer no filler- The Feast is piping hot and ready to be served. Sink in your teeth and enjoy some youthful Midwest street snowboarding.

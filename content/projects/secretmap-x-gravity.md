@@ -10,6 +10,15 @@ video:
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/gravity_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080
+  sprite_start: 79.733
+  sprite_duration: 2.36
+  rgbd:
+    base_url: https://d17y8p6t5eu2ht.cloudfront.net/images/rgbd/secretmap-x-gravity/1797463481
+    frames: 23
+    columns: 4
+    sizes:
+    - 640x360
+    - 320x180
 ---
 
 #### [gravity.co](https://gravity.co/)
