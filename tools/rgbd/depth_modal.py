@@ -43,7 +43,7 @@ image = (
     gpu="A100",
     volumes={"/checkpoints": checkpoints},
     timeout=600,
-    scaledown_window=30,
+    scaledown_window=2,  # idle GPU seconds cost as much as busy ones
     max_containers=1,
 )
 class Depth:
@@ -94,6 +94,7 @@ DEPTH_AVIF = {"quality": 85, "speed": 4}
     cpu=4,
     memory=2048,
     timeout=900,
+    scaledown_window=2,
 )
 def build_atlases(frames: list[bytes], columns: int, sizes: list[tuple[int, int]]) -> list[tuple[bytes, bytes]]:
     """A colour and a depth atlas for each frame size, in that order."""
