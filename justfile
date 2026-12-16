@@ -31,7 +31,11 @@ lockfile:
 
 # Build point-cloud atlases from a project's video (Modal GPU): `just rgbd surf`, `--all`, `--publish`.
 rgbd *args:
-    fnox exec -- uv run --group rgbd python tools/rgbd/build.py {{args}}
+    fnox exec -- uv run python tools/rgbd/build.py {{args}}
+
+# Deploy the depth model the point-cloud atlases are made with, after a change to it.
+rgbd-deploy:
+    uv run modal deploy tools/rgbd/depth_modal.py
 
 # Probe production: HTTP 200 and a healthy certificate on every hostname.
 smoke *hosts:

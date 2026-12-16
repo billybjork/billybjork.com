@@ -1,7 +1,10 @@
-"""Video Depth Anything on a Modal GPU: frames in, one depth map per frame out.
+"""Point-cloud atlases on Modal: a clip's frames in, AVIF atlases out. media/rgbd.py calls the deployed app.
 
-The caller sends the frames it will put in the colour atlas, so depth and colour
-cannot drift apart.
+Depth comes from Video Depth Anything on a GPU, run on the very frames the colour atlas holds, so
+the two cannot drift apart. The atlases are encoded here too: Railway's image has no libstdc++,
+which numpy and Pillow's AVIF encoder need. An idle app costs nothing.
+
+    just rgbd-deploy        after any change here
 """
 from __future__ import annotations
 
@@ -63,7 +66,10 @@ class Depth:
 
     @modal.method()
     def infer(self, frames: list[bytes]) -> bytes:
-        """JPEG frames to an .npz holding `depth`: float16 [frame, y, x], larger is nearer."""
+        """JPEG frames to an .npy of 8-bit depth [frame, y, x], larger is nearer.
+
+        Normalized over the whole clip, so depth does not pump from frame to frame.
+        """
         import io
 
         import numpy as np
@@ -71,6 +77,43 @@ class Depth:
 
         video = np.stack([np.asarray(Image.open(io.BytesIO(frame)).convert("RGB")) for frame in frames])
         depth, _ = self.model.infer_video_depth(video, 10, input_size=518, device="cuda")
+        low, high = float(depth.min()), float(depth.max())
         packed = io.BytesIO()
-        np.savez_compressed(packed, depth=depth.astype(np.float16))
+        np.save(packed, np.rint((depth - low) / max(high - low, 1e-6) * 255).astype(np.uint8))
         return packed.getvalue()
+
+
+# Greyscale AVIF is full range. Lossy WebP is not: it leaves 220 of 256 depth levels,
+# which shows as steps in smooth depth.
+RGB_AVIF = {"quality": 60, "speed": 4}
+DEPTH_AVIF = {"quality": 85, "speed": 4}
+
+
+@app.function(
+    image=modal.Image.debian_slim(python_version="3.12").pip_install("pillow==13.0.0", "numpy==2.5.5"),
+    cpu=4,
+    memory=2048,
+    timeout=900,
+)
+def build_atlases(frames: list[bytes], columns: int, sizes: list[tuple[int, int]]) -> list[tuple[bytes, bytes]]:
+    """A colour and a depth atlas for each frame size, in that order."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    depth = np.load(io.BytesIO(Depth().infer.remote(frames)))
+    colour_frames = [Image.open(io.BytesIO(frame)).convert("RGB") for frame in frames]
+    depth_frames = [Image.fromarray(frame) for frame in depth]
+
+    def atlas(tiles: list, size: tuple[int, int], options: dict) -> bytes:
+        width, height = size
+        sheet = Image.new(tiles[0].mode, (columns * width, -(-len(tiles) // columns) * height))
+        for index, tile in enumerate(tiles):
+            resized = tile.resize((width, height), Image.Resampling.LANCZOS)
+            sheet.paste(resized, (index % columns * width, index // columns * height))
+        packed = io.BytesIO()
+        sheet.save(packed, "AVIF", **options)
+        return packed.getvalue()
+
+    return [(atlas(colour_frames, size, RGB_AVIF), atlas(depth_frames, size, DEPTH_AVIF)) for size in sizes]

@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/lance_skiiiwalker_-_see_it_all/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/lance-skiiiwalker-see-it-all_1772496894.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/lance-skiiiwalker-see-it-all_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/lance_skiiiwalker_-_see_it_all_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

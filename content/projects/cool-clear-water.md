@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/CoolClearWater/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/cool-clear-water_1772496819.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/cool-clear-water_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/CoolClearWater_sprite_sheet.jpg
   video_width: 1080
   video_height: 720

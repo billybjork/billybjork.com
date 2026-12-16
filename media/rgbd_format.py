@@ -12,6 +12,7 @@ from object_storage import rewrite_managed_public_url
 # WebGL on many phones refuses a texture with a longer edge than this.
 MAX_ATLAS_EDGE = 4096
 FRAME_LONG_EDGES = (640, 320)
+RGBD_FPS = 10
 
 
 def frame_sizes(source_width: int, source_height: int) -> tuple[tuple[int, int], ...]:

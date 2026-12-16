@@ -1,13 +1,17 @@
 import io
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
+from media import rgbd
 from media.hero_sessions import HlsSession, TempVideo, hls_sessions, temp_videos
+from media.rgbd_format import RgbdSprite
 from tests.support import PUBLIC_BASE_URL, managed_test_app
 
 
@@ -262,42 +266,99 @@ class RgbdAtlasTests(unittest.TestCase):
 
     FOLDER = "images/rgbd/sample-project/111"
     FILES = {f"{FOLDER}/rgb_640x360.avif", f"{FOLDER}/depth_640x360.avif"}
-    VIDEO = {
-        **_hero("sample-project/111"),
-        "sprite_start": 0,
-        "sprite_duration": 3,
-        "rgbd": {"base_url": f"{PUBLIC_BASE_URL}/{FOLDER}", "frames": 30, "columns": 5, "sizes": ["640x360"]},
-    }
+    SPRITE = RgbdSprite(f"{PUBLIC_BASE_URL}/{FOLDER}", frames=30, columns=5, sizes=((640, 360),))
+    VIDEO = {**_hero("sample-project/111"), "sprite_start": 0, "sprite_duration": 3}
 
-    def _save(self, app, **overrides) -> None:
+    def _save(self, app, **overrides) -> dict:
         response = app.client.post("/api/save-project", json=_save_payload(**overrides))
         self.assertEqual(response.status_code, 200)
+        return response.json()
 
-    def _open_with_atlases(self, app) -> dict:
+    def _video(self, app, slug: str = "sample-project") -> dict:
+        return app.client.get(f"/api/project/{slug}").json()["video"]
+
+    def _publish_atlases(self, app) -> str:
+        """Saves the video, then records its atlases as the builder does. Returns the save's revision."""
         app.login()
+        revision = self._save(app, video=self.VIDEO)["revision"]
         for key in self.FILES:
             app.storage.put(key)
-        self._save(app, video=self.VIDEO)
-        return app.client.get("/api/project/sample-project").json()["video"]
+        rgbd.record_atlases("sample-project", self.SPRITE)
+        return revision
 
-    def test_an_edit_that_leaves_the_video_alone_keeps_the_atlases_and_the_range(self) -> None:
+    def test_an_editor_opened_before_the_atlases_existed_saves_without_a_conflict_and_keeps_them(self) -> None:
         with managed_test_app() as app:
-            video = self._open_with_atlases(app)
-            self._save(app, video=video, markdown="New body")
-            self.assertEqual(app.client.get("/api/project/sample-project").json()["video"], video)
-            self.assertEqual(video["rgbd"], self.VIDEO["rgbd"])
-            self.assertEqual(video["sprite_start"], 0)
+            revision = self._publish_atlases(app)
+            self._save(app, video=self.VIDEO, markdown="New body", base_revision=revision)
+            self.assertEqual(self._video(app)["rgbd"], self.SPRITE.to_stored())
+            self.assertEqual(self._video(app)["sprite_start"], 0)
             self.assertLessEqual(self.FILES, app.storage.objects.keys())
 
     def test_a_new_sprite_range_drops_the_atlases_unless_another_project_uses_them(self) -> None:
         for shared in (True, False):
             with self.subTest(shared=shared), managed_test_app() as app:
-                video = self._open_with_atlases(app)
+                self._publish_atlases(app)
                 if shared:
-                    app.client.post("/api/create-project", json={"slug": "twin"})
-                    self._save(app, slug="twin", original_slug="twin", video=video)
-                self._save(app, video={**_hero("sample-project/111"), "sprite_start": 5, "sprite_duration": 2})
+                    shutil.copy(app.project_file, app.projects_dir / "twin.md")
+                self._save(app, video={**self._video(app), "sprite_start": 5})
+                self.assertIsNone(self._video(app)["rgbd"])
                 self.assertEqual(self.FILES <= app.storage.objects.keys(), shared)
+
+    def _build(self, app, modal_build, token: str = "token", video: dict | None = None):
+        """Save with the Modal call replaced by `modal_build` and the thread run inline."""
+
+        def frames(_clip, folder):
+            for number in range(3):
+                Image.new("RGB", (640, 360), (number, 2, 3)).save(folder / f"{number:04d}.png")
+
+        class InlineThread:
+            def __init__(self, target, args, daemon):
+                self.start = lambda: target(*args)
+
+        self.addCleanup(rgbd._attempted.clear)
+        environment = {"MODAL_TOKEN_ID": token, "MODAL_TOKEN_SECRET": token}
+        with patch.dict(os.environ, environment), patch.object(rgbd, "extract_frames", frames), patch.object(
+            rgbd, "build_on_modal", modal_build
+        ), patch.object(rgbd.threading, "Thread", InlineThread):
+            return self._save(app, video=video or self.VIDEO)
+
+    @staticmethod
+    def _atlases(jobs):
+        [(frames, folder)] = jobs
+        sprite = RgbdSprite(str(folder), len(frames), columns=1, sizes=((640, 360), (320, 180)))
+        for name in sprite.files:
+            (folder / name).write_bytes(b"avif")
+        return [sprite]
+
+    def test_a_save_without_atlases_builds_them_once(self) -> None:
+        with managed_test_app() as app:
+            app.login()
+            modal_build = Mock(side_effect=self._atlases)
+            self._build(app, modal_build)
+            sprite = RgbdSprite.from_stored(self._video(app)["rgbd"])
+            self.assertEqual(sprite.frames, 3)
+            for url in sprite.asset_urls:
+                key = url.removeprefix(f"{PUBLIC_BASE_URL}/")
+                self.assertEqual(app.storage.objects[key]["ContentType"], "image/avif")
+            self._build(app, modal_build)
+            self.assertEqual(modal_build.call_count, 1)
+
+    def test_a_failed_build_leaves_the_project_alone_and_is_not_paid_for_again(self) -> None:
+        with managed_test_app() as app, self.assertLogs("media.rgbd", "ERROR"):
+            app.login()
+            modal_build = Mock(return_value=[RuntimeError("no GPU")])
+            self._build(app, modal_build)
+            self._build(app, modal_build)
+            self.assertEqual(modal_build.call_count, 1)
+            self.assertIsNone(self._video(app)["rgbd"])
+
+    def test_nothing_is_built_without_a_token_or_a_range(self) -> None:
+        with managed_test_app() as app:
+            app.login()
+            modal_build = Mock(side_effect=self._atlases)
+            self._build(app, modal_build, token="")
+            self._build(app, modal_build, video=_hero("sample-project/111"))
+            modal_build.assert_not_called()
 
 
 class DurabilityTests(unittest.TestCase):

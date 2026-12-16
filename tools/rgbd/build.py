@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Build a project's RGBD atlases from its hero video, and publish them.
+"""Build projects' point-cloud atlases by hand, and publish them.
 
     just rgbd surf                      build into .local/rgbd/surf
     just rgbd --all                     every project with a video or sprite sheet
     just rgbd surf --publish            also upload, and record them in the project's frontmatter
 
-The clip is the sprite range picked in the editor (`sprite_start`, `sprite_duration` in the
-frontmatter), at 10 fps. Depth runs on a Modal GPU and is paid for once: frames and depth are
-kept beside the atlases, and reused until the clip changes. A project that fails is listed at
+The clip is the sprite range picked in the editor. Atlases already built are reused until the clip
+changes, so publishing after a look is free; delete the folder to rebuild. A project that fails is listed at
 the end, the others still finish, and the site shows its still thumbnail.
 """
 from __future__ import annotations
@@ -15,14 +14,12 @@ from __future__ import annotations
 import argparse
 import io
 import json
-import subprocess
 import sys
-import time
+import tempfile
 import urllib.request
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict
 from pathlib import Path
 
-import numpy as np
 from dotenv import load_dotenv
 from PIL import Image
 
@@ -30,62 +27,28 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from cms import sync  # noqa: E402
-from cms.documents import read_document  # noqa: E402
-from cms.paths import get_content_paths  # noqa: E402
-from cms.projects import ProjectInfo, load_all_projects, load_project, save_project  # noqa: E402
-from media.keys import rgbd_prefix  # noqa: E402
-from media.rgbd_format import RgbdSprite, frame_sizes, max_frames  # noqa: E402
+from cms.projects import ProjectInfo, load_all_projects, load_project  # noqa: E402
+from media import rgbd  # noqa: E402
+from media.rgbd_format import RgbdSprite  # noqa: E402
 from media.sprite_format import DEFAULT_SPRITE_COLUMNS, DEFAULT_SPRITE_FRAMES, SPRITE_FPS  # noqa: E402
-from media.video import get_video_info  # noqa: E402
-from object_storage import public_asset_url, upload_file  # noqa: E402
-from tools.rgbd.encode import to_grey, write_atlases  # noqa: E402
 
-FPS = 10
-# The longer edge the depth model works at for 16:9; more would only be uploaded and shrunk.
-FRAME_LONG_EDGE = 924
 WORK_DIR = ROOT / ".local" / "rgbd"
 
 
-@dataclass(frozen=True)
-class Clip:
-    """What the frames are cut from. Depth is reused while this is unchanged."""
-
-    source: str
-    start: float
-    duration: float
-    fps: int = FPS
-
-
-def choose_clip(project: ProjectInfo, start: float | None, duration: float | None) -> Clip:
+def choose_clip(project: ProjectInfo, start: float | None, duration: float | None) -> rgbd.Clip:
     video = project.video
     if video.hls:
         start = video.sprite_start if start is None else start
         duration = duration or video.sprite_duration
         if start is None or not duration:
             raise ValueError("no sprite range in the frontmatter; pass --start and --duration")
-        return Clip(video.hls, start, duration)
+        return rgbd.Clip(video.hls, start, duration)
     if video.sprite_sheet:
-        return Clip(video.sprite_sheet, 0, (video.frames or DEFAULT_SPRITE_FRAMES) / SPRITE_FPS)
+        return rgbd.Clip(video.sprite_sheet, 0, (video.frames or DEFAULT_SPRITE_FRAMES) / SPRITE_FPS)
     raise ValueError("no hero video or sprite sheet")
 
 
-def _video_frames(clip: Clip, folder: Path) -> None:
-    edge = FRAME_LONG_EDGE
-    info = get_video_info(clip.source)
-    subprocess.run(
-        [
-            "ffmpeg", "-v", "error", "-y",
-            # Seek on the container clock, which HLS often starts above zero.
-            "-ss", str(clip.start + info["start_time"]), "-i", clip.source, "-t", str(clip.duration),
-            "-vf", f"fps={clip.fps},scale='min({edge},iw)':'min({edge},ih)'"
-            ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1",
-            str(folder / "%04d.png"),
-        ],
-        check=True,
-    )
-
-
-def _sheet_frames(project: ProjectInfo, clip: Clip, folder: Path) -> None:
+def _sheet_frames(project: ProjectInfo, clip: rgbd.Clip, folder: Path) -> None:
     """Every second frame of the 20 fps sprite sheet, for a project whose video is gone."""
     video = project.video
     with urllib.request.urlopen(clip.source) as response:
@@ -97,60 +60,21 @@ def _sheet_frames(project: ProjectInfo, clip: Clip, folder: Path) -> None:
         sheet.crop((left, top, left + width, top + height)).save(folder / f"{number:04d}.png")
 
 
-def _frames(project: ProjectInfo, clip: Clip, work: Path) -> list[Image.Image]:
-    """The clip's frames, extracted unless `work` already holds them."""
-    folder, record = work / "frames", work / "clip.json"
-    if not record.exists() or json.loads(record.read_text()) != asdict(clip):
-        record.unlink(missing_ok=True)
-        (work / "depth.npz").unlink(missing_ok=True)
-        folder.mkdir(parents=True, exist_ok=True)
-        for old in folder.glob("*.png"):
-            old.unlink()
-        if project.video.hls:
-            _video_frames(clip, folder)
-        else:
-            _sheet_frames(project, clip, folder)
-        record.write_text(json.dumps(asdict(clip)))
-    frames = [Image.open(path).convert("RGB") for path in sorted(folder.glob("*.png"))]
-    if not frames:
-        raise ValueError("no frames in the clip")
-    return frames
+def _frames(project: ProjectInfo, clip: rgbd.Clip, folder: Path) -> list[Image.Image]:
+    if project.video.hls:
+        rgbd.extract_frames(clip, folder)
+    else:
+        _sheet_frames(project, clip, folder)
+    return rgbd.load_frames(folder)
 
 
-def _jpeg(frame: Image.Image) -> bytes:
-    packed = io.BytesIO()
-    frame.save(packed, "JPEG", quality=92, subsampling=0)
-    return packed.getvalue()
-
-
-def _sizes(frames: list[Image.Image]) -> tuple[tuple[int, int], ...]:
-    """The standard sizes, without any the source would have to be enlarged for."""
-    sizes = frame_sizes(*frames[0].size)
-    return tuple(size for size in sizes if size[0] <= frames[0].width) or sizes[-1:]
-
-
-def build(project: ProjectInfo, frames: list[Image.Image], work: Path, folder: Path) -> RgbdSprite:
-    with np.load(work / "depth.npz") as stored:
-        depth = to_grey(stored["depth"])
-    sprite = write_atlases(frames, depth, _sizes(frames), folder, base_url=str(folder))
-    (folder / "rgbd.json").write_text(json.dumps(sprite.to_stored(), indent=2))
-    kb = {name: (folder / name).stat().st_size // 1024 for name in sprite.files}
-    print(f"{project.slug}: {sprite.frames} frames, KB {kb}", flush=True)
-    return sprite
-
-
-def publish(project: ProjectInfo, sprite: RgbdSprite, folder: Path) -> None:
-    """Upload the atlases first, so frontmatter never names files that are not there."""
-    prefix = rgbd_prefix(project.slug, folder.name)
-    sprite = replace(sprite, base_url=public_asset_url(prefix))
-    for name in sprite.files:
-        with open(folder / name, "rb") as file:
-            upload_file(file, f"{prefix}/{name}", "image/avif")
-    document = read_document(get_content_paths().projects_dir / f"{project.slug}.md")
-    frontmatter = dict(document.frontmatter)
-    frontmatter["video"] = {**frontmatter["video"], "rgbd": sprite.to_stored()}
-    if not save_project(project.slug, frontmatter, document.markdown):
-        raise RuntimeError("the atlases are uploaded but the frontmatter did not sync")
+def _built(work: Path, clip: rgbd.Clip) -> RgbdSprite | None:
+    """The atlases of an earlier run, if they are of this clip."""
+    record = work / "built.json"
+    if not record.exists():
+        return None
+    built = json.loads(record.read_text())
+    return RgbdSprite.from_stored(built["sprite"]) if built["clip"] == asdict(clip) else None
 
 
 def parse_args() -> argparse.Namespace:
@@ -180,43 +104,39 @@ def main() -> int:
         print(f"unknown project in {args.slugs}", file=sys.stderr)
         return 2
 
-    version = str(int(time.time()))
     failed: dict[str, str] = {}
-    ready: list[tuple[ProjectInfo, list[Image.Image], Path]] = []
-    for project in projects:
-        work = WORK_DIR / project.slug
-        try:
-            work.mkdir(parents=True, exist_ok=True)
-            frames = _frames(project, choose_clip(project, args.start, args.duration), work)
-            frames = frames[: max_frames(*_sizes(frames)[0])]
-            ready.append((project, frames, work))
-        except Exception as error:
-            failed[project.slug] = str(error)
+    sprites: dict[str, RgbdSprite] = {}
+    to_build: list[tuple[ProjectInfo, rgbd.Clip, list[Image.Image], Path]] = []
+    with tempfile.TemporaryDirectory() as temp_dir:
+        for project in projects:
+            work = WORK_DIR / project.slug
+            try:
+                clip = choose_clip(project, args.start, args.duration)
+                if sprite := _built(work, clip):
+                    sprites[project.slug] = sprite
+                    continue
+                folder = Path(temp_dir) / project.slug
+                folder.mkdir()
+                to_build.append((project, clip, _frames(project, clip, folder), work))
+            except Exception as error:
+                failed[project.slug] = str(error)
 
-    need_depth = [item for item in ready if not (item[2] / "depth.npz").exists()]
-    if need_depth:
-        from tools.rgbd.depth_modal import Depth, app
+        results = rgbd.build_on_modal([(frames, work) for _, _, frames, work in to_build]) if to_build else ()
+        for (project, clip, _, work), result in zip(to_build, results, strict=True):
+            if isinstance(result, Exception):
+                failed[project.slug] = str(result)
+                continue
+            sprites[project.slug] = result
+            (work / "built.json").write_text(json.dumps({"clip": asdict(clip), "sprite": result.to_stored()}))
 
-        started = time.time()
-        with app.run():
-            batches = ([_jpeg(frame) for frame in frames] for _, frames, _ in need_depth)
-            results = Depth().infer.map(batches, return_exceptions=True)
-            for (project, _, work), result in zip(need_depth, results, strict=True):
-                if isinstance(result, Exception):
-                    failed[project.slug] = f"depth: {result}"
-                else:
-                    (work / "depth.npz").write_bytes(result)
-        print(f"depth for {len(need_depth)} project(s) took {time.time() - started:.0f}s on Modal")
-
-    for project, frames, work in ready:
-        if project.slug in failed:
-            continue
-        try:
-            sprite = build(project, frames, work, work / version)
-            if args.publish:
-                publish(project, sprite, work / version)
-        except Exception as error:
-            failed[project.slug] = str(error)
+    for slug, sprite in sprites.items():
+        kb = {name: (WORK_DIR / slug / name).stat().st_size // 1024 for name in sprite.files}
+        print(f"{slug}: {sprite.frames} frames, KB {kb}")
+        if args.publish:
+            try:
+                rgbd.record_atlases(slug, rgbd.upload_atlases(sprite, WORK_DIR / slug, slug))
+            except Exception as error:
+                failed[slug] = str(error)
 
     for slug, reason in failed.items():
         print(f"FAILED {slug}: {reason}", file=sys.stderr)

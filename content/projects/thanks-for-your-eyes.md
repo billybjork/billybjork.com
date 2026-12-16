@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/thanks_for_your_eyes./master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/thanks-for-your-eyes_1772496979.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/thanks-for-your-eyes_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/thanks_for_your_eyes._sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

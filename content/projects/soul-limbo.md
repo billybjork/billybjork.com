@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/soul-limbo/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/soul-limbo_1772496964.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/soul-limbo_1797463985.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/soul-limbo_sprite_sheet.jpg
   video_width: 720
   video_height: 540
