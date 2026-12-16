@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 
 PUBLIC_MEDIA_PREFIXES = ("images/", "videos/", "videos_mp4/")
+_RGBD_FILE = re.compile(r"(?:^|/)(images/rgbd/[^/]+/[^/]+)/")
 _HERO_FILE = re.compile(r"(?:^|/)(videos/[^/]+/)(\d+/)?")
 
 
@@ -39,6 +40,16 @@ def hero_sprite_key(project_slug: str, version: str) -> str:
 
 def hero_thumbnail_key(project_slug: str, version: str) -> str:
     return f"images/thumbnails/{project_slug}_{version}.webp"
+
+
+def rgbd_prefix(project_slug: str, version: str) -> str:
+    return f"images/rgbd/{project_slug}/{version}"
+
+
+def rgbd_folder(key: str) -> str | None:
+    """The folder of an RGBD atlas file, which is what a project's frontmatter names."""
+    match = _RGBD_FILE.search(key)
+    return match.group(1) if match else None
 
 
 def new_content_image_key() -> str:

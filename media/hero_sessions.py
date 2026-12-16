@@ -246,6 +246,8 @@ async def finish_hero_video(
         "thumbnail": assets["thumbnail"],
         "spriteSheet": assets["spriteSheet"],
         **assets["spriteMeta"],
+        "sprite_start": sprite_start,
+        "sprite_duration": sprite_duration,
         "video_width": temp_video.video_width,
         "video_height": temp_video.video_height,
     }

@@ -257,6 +257,49 @@ class HeroCleanupTests(unittest.TestCase):
             self.assertIn("videos/sample-project/111/master.m3u8", app.storage.objects)
 
 
+class RgbdAtlasTests(unittest.TestCase):
+    """Frontmatter names the atlas folder; cleanup works on the files inside it."""
+
+    FOLDER = "images/rgbd/sample-project/111"
+    FILES = {f"{FOLDER}/rgb_640x360.avif", f"{FOLDER}/depth_640x360.avif"}
+    VIDEO = {
+        **_hero("sample-project/111"),
+        "sprite_start": 0,
+        "sprite_duration": 3,
+        "rgbd": {"base_url": f"{PUBLIC_BASE_URL}/{FOLDER}", "frames": 30, "columns": 5, "sizes": ["640x360"]},
+    }
+
+    def _save(self, app, **overrides) -> None:
+        response = app.client.post("/api/save-project", json=_save_payload(**overrides))
+        self.assertEqual(response.status_code, 200)
+
+    def _open_with_atlases(self, app) -> dict:
+        app.login()
+        for key in self.FILES:
+            app.storage.put(key)
+        self._save(app, video=self.VIDEO)
+        return app.client.get("/api/project/sample-project").json()["video"]
+
+    def test_an_edit_that_leaves_the_video_alone_keeps_the_atlases_and_the_range(self) -> None:
+        with managed_test_app() as app:
+            video = self._open_with_atlases(app)
+            self._save(app, video=video, markdown="New body")
+            self.assertEqual(app.client.get("/api/project/sample-project").json()["video"], video)
+            self.assertEqual(video["rgbd"], self.VIDEO["rgbd"])
+            self.assertEqual(video["sprite_start"], 0)
+            self.assertLessEqual(self.FILES, app.storage.objects.keys())
+
+    def test_a_new_sprite_range_drops_the_atlases_unless_another_project_uses_them(self) -> None:
+        for shared in (True, False):
+            with self.subTest(shared=shared), managed_test_app() as app:
+                video = self._open_with_atlases(app)
+                if shared:
+                    app.client.post("/api/create-project", json={"slug": "twin"})
+                    self._save(app, slug="twin", original_slug="twin", video=video)
+                self._save(app, video={**_hero("sample-project/111"), "sprite_start": 5, "sprite_duration": 2})
+                self.assertEqual(self.FILES <= app.storage.objects.keys(), shared)
+
+
 class DurabilityTests(unittest.TestCase):
     def test_failed_archive_stops_the_delete(self) -> None:
         with managed_test_app() as app:
@@ -353,6 +396,7 @@ class HeroSpriteRetryTests(unittest.TestCase):
             retried = app.client.post("/api/generate-sprite-sheet", data=form)
             self.assertEqual(retried.status_code, 200)
             self.assertEqual(retried.json()["video"]["hls"], _hero("sample-project/111")["hls"])
+            self.assertEqual(retried.json()["video"]["sprite_duration"], 1)
             self.assertFalse(source.exists())
             self.assertIsNone(temp_videos.get(temp_id))
             self.assertIsNone(hls_sessions.get(session_id))

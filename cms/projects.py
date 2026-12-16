@@ -15,6 +15,7 @@ from cms.documents import (
 )
 from cms.markdown import html_excerpt, markdown_to_html
 from cms.paths import get_content_paths
+from media.rgbd_format import RgbdSprite
 from media.sprite_format import DEFAULT_SPRITE_COLUMNS, DEFAULT_SPRITE_FRAMES, sprite_rows
 from object_storage import extract_public_asset_urls, rewrite_managed_public_url
 
@@ -44,6 +45,12 @@ def _positive_int(value) -> int | None:
     return None
 
 
+def _seconds(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return float(value)
+
+
 def _asset_url(value) -> str | None:
     """A stored asset reference as an absolute URL on the current host."""
     return rewrite_managed_public_url(_non_empty_string(value))
@@ -66,6 +73,9 @@ class ProjectVideo:
     frame_width: int | None = None
     frame_height: int | None = None
     fps: int | None = None
+    sprite_start: float | None = None
+    sprite_duration: float | None = None
+    rgbd: RgbdSprite | None = None
     video_width: int | None = None
     video_height: int | None = None
 
@@ -83,6 +93,9 @@ class ProjectVideo:
             frame_width=_positive_int(raw.get("frame_width")),
             frame_height=_positive_int(raw.get("frame_height")),
             fps=_positive_int(raw.get("fps")),
+            sprite_start=_seconds(raw.get("sprite_start")),
+            sprite_duration=_seconds(raw.get("sprite_duration")),
+            rgbd=RgbdSprite.from_stored(raw.get("rgbd")),
             video_width=_positive_int(raw.get("video_width")),
             video_height=_positive_int(raw.get("video_height")),
         )
@@ -92,14 +105,16 @@ class ProjectVideo:
         fields = asdict(self)
         sprite_sheet = fields.pop("sprite_sheet")
         hls, thumbnail = fields.pop("hls"), fields.pop("thumbnail")
+        fields["rgbd"] = self.rgbd.to_stored() if self.rgbd else None
         return {"hls": hls, "thumbnail": thumbnail, "spriteSheet": sprite_sheet, **fields}
 
     def to_stored(self) -> dict:
-        return {key: value for key, value in self.to_payload().items() if value}
+        return {key: value for key, value in self.to_payload().items() if value is not None}
 
     @property
     def asset_urls(self) -> set[str]:
-        return {url for url in (self.hls, self.thumbnail, self.sprite_sheet) if url}
+        urls = {url for url in (self.hls, self.thumbnail, self.sprite_sheet) if url}
+        return urls | (self.rgbd.asset_urls if self.rgbd else set())
 
     @property
     def aspect_ratio(self) -> float | None:
@@ -130,6 +145,7 @@ class ProjectCard:
     rows: int | None = None
     sprite_aspect_ratio: float | None = None
     hero_aspect_ratio: float | None = None
+    rgbd: RgbdSprite | None = None
 
     @property
     def has_sprite_animation(self) -> bool:
@@ -213,6 +229,7 @@ class ProjectInfo:
             hls_link=video.hls,
             sprite_aspect_ratio=sprite_aspect_ratio,
             hero_aspect_ratio=video.aspect_ratio or sprite_aspect_ratio,
+            rgbd=video.rgbd,
             **sprite_fields,
         )
 

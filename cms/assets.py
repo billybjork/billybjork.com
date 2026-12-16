@@ -9,7 +9,7 @@ from urllib.parse import unquote
 
 from cms import sync
 from cms.paths import get_content_paths
-from media.keys import hero_set
+from media.keys import hero_set, rgbd_folder
 from object_storage import delete_object, extract_public_asset_urls, list_keys, object_keys
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,10 @@ def cleanup_orphans(keys_to_check: set[str]) -> list[str]:
     hero_sets = _referenced_hero_sets()
     deleted = []
     for key in keys_to_check - referenced:
-        if hero_set(key) not in hero_sets and delete_object(key):
+        # Content names an RGBD atlas by its folder, not file by file.
+        if hero_set(key) in hero_sets or rgbd_folder(key) in referenced:
+            continue
+        if delete_object(key):
             _unregister_asset(key)
             deleted.append(key)
             logger.info("Deleted orphaned asset: %s", key)

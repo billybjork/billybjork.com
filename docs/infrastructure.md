@@ -13,7 +13,8 @@ of the custom domains.
 | DNS | Cloudflare, zone `billybjork.com` | Cloudflare dashboard / API |
 | Registrar | Squarespace Domains (migrated from Google Domains) | Squarespace, signed in with Billy's personal Google account |
 | Email | Google Workspace | Workspace Admin console |
-| Media | S3 behind CloudFront (`CLOUDFRONT_DOMAIN`) | AWS |
+| Media | S3 behind CloudFront (`CLOUDFRONT_DOMAIN`); answers any origin with CORS headers, which the point clouds need | AWS |
+| Point-cloud depth | Modal GPU, app `rgbd-depth`, run from a laptop by `just rgbd`; nothing is deployed there | `tools/rgbd/depth_modal.py`, `~/.modal.toml` |
 
 ## DNS
 

@@ -29,6 +29,10 @@ check: lockfile
 lockfile:
     d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT && cp package.json package-lock.json "$d" && cd "$d" && npx --yes npm@10 ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && echo "lockfile ok (npm 10)"
 
+# Build point-cloud atlases from a project's video (Modal GPU): `just rgbd surf`, `--all`, `--publish`.
+rgbd *args:
+    fnox exec -- uv run --group rgbd python tools/rgbd/build.py {{args}}
+
 # Probe production: HTTP 200 and a healthy certificate on every hostname.
 smoke *hosts:
     scripts/smoke.sh {{hosts}}

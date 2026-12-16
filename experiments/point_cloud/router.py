@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from cms.projects import ProjectInfo
+from cms.projects import ProjectCard, ProjectInfo
 from edit_auth import is_edit_mode
 from routers.pages import homepage_context, visible_project
 from templating import build_templates
@@ -28,14 +28,16 @@ def _load_rgbd(sprite_id: str) -> dict:
     return {"base_url": f"/static/test/rgbd-sprites/{sprite_id}", **metadata}
 
 
-def _rgbd_by_slug() -> dict[str, dict]:
+def _rgbd_by_slug(cards: list[ProjectCard]) -> dict[str, dict]:
+    """The atlases each project's frontmatter names; the ones in git stand in until a project has its own."""
     entries = json.loads(_PROJECTS_FILE.read_text(encoding="utf-8"))["projects"]
-    return {entry["slug"]: _load_rgbd(entry["sprite_id"]) for entry in entries}
+    in_git = {entry["slug"]: _load_rgbd(entry["sprite_id"]) for entry in entries}
+    return in_git | {card.slug: card.rgbd.to_client() for card in cards if card.rgbd}
 
 
 def _render(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> HTMLResponse:
-    rgbd = _rgbd_by_slug()
     page = homepage_context(request, show_drafts, opening)
+    rgbd = _rgbd_by_slug(page["projects"])
     # While only some projects have a cloud, the ones that do come first, where they can be looked at.
     page["projects"].sort(key=lambda card: card.slug not in rgbd)
     return _templates.TemplateResponse(

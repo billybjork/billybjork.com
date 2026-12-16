@@ -15,8 +15,8 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |
-| `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py` | The bucket and public URLs; settings; the bucket's layout and sprite format, shared by `cms` and `media` |
-| `tools/` | One-off scripts |
+| `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py`, `media/rgbd_format.py` | The bucket and public URLs; settings; the bucket's layout, sprite and point-cloud atlas formats, shared by `cms` and `media` |
+| `tools/` | One-off scripts, and `tools/rgbd/`: the point-cloud atlas pipeline (`just rgbd`) |
 | `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `homepage/`, `about/`, `point-cloud/` (`/test`), `edit/`, with `project/` and `core/` shared |
 
 ## Setup
@@ -76,6 +76,13 @@ video:
   hls: https://cdn.example.com/videos/slug/1700000000/master.m3u8
   thumbnail: https://cdn.example.com/images/thumbnails/slug_1700000000.webp # always frame 0
   spriteSheet: https://cdn.example.com/images/sprite-sheets/slug_1700000000_sprite_sheet.jpg
+  sprite_start: 12.5 # the range picked in the editor, in seconds
+  sprite_duration: 3.0
+  rgbd: # written by `just rgbd slug --publish`; without it the project shows its still thumbnail
+    base_url: https://cdn.example.com/images/rgbd/slug/1700000000
+    frames: 30
+    columns: 5
+    sizes: [640x360, 320x180]
 youtube: https://youtube.com/watch?v=...
 ---
 ```
@@ -99,5 +106,7 @@ Saves use optimistic locking: a request carries `base_revision`, a mismatch retu
 | Images | Resize (max 2000px) | WebP @ 80%, deduplicated by content |
 | Content videos | Compress | MP4 @ 720p, crf 28 |
 | Hero videos | Full pipeline | HLS ladder, sprite sheet, poster of frame 0 |
+
+Point-cloud atlases: `just rgbd <slug>` cuts the project's sprite range at 10 fps, estimates depth on a Modal GPU, and writes colour and greyscale depth AVIF atlases to `.local/rgbd/<slug>/`, none over 4096 px on an edge. `--publish` uploads them and records them in the frontmatter. It pulls `content/` from the bucket first; the running site picks the change up at its next deploy.
 
 `media/keys.py` defines the object keys. Hero video files are deleted only when no content references them and no encode is writing them; a project's hero folder need not match its slug.

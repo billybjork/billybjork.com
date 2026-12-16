@@ -155,6 +155,17 @@ class AppRoutesIntegrationTests(unittest.TestCase):
                 for file in (resolution["rgb_file"], resolution["depth_file"]):
                     self.assertEqual(app.client.get(f"{rgbd['base_url']}/{file}").status_code, 200, file)
 
+            base_url = "https://media.test/images/rgbd/surf/1700000000"
+            (app.projects_dir / "surf.md").write_text(
+                "---\nname: Surf\nslug: surf\ndate: 2024-01-15\nvideo:\n  rgbd:\n"
+                f"    base_url: {base_url}\n    frames: 30\n    columns: 5\n    sizes: [640x480, 320x240]\n---\n\nBody\n",
+                encoding="utf-8",
+            )
+            published = BeautifulSoup(app.client.get("/test").text, "html.parser")
+            from_bucket = json.loads(published.select_one('[data-slug="surf"]')["data-rgbd"])
+            self.assertEqual(from_bucket["base_url"], base_url)
+            self.assertEqual(from_bucket["resolutions"].keys(), {"640x480", "320x240"})
+
             self.assertIsNone(page.select_one("#controls-panel"))
             self.assertIn('id="controls-panel"', app.client.get("/test?controls=1").text)
             self.assertNotIn("build/edit.js", app.client.get("/test").text)

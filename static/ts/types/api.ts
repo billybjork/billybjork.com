@@ -8,6 +8,10 @@ export interface VideoData {
   frame_width?: number;
   frame_height?: number;
   fps?: number;
+  sprite_start?: number;
+  sprite_duration?: number;
+  /** Set by tools/rgbd; a save sends it back as it came, and a new sprite range drops it. */
+  rgbd?: { base_url: string; frames: number; columns: number; sizes: string[] };
   video_width?: number;
   video_height?: number;
   duration?: number;

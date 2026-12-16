@@ -13,7 +13,7 @@ LAYERS = [
     {"edit_auth", "analytics", "templating", "client_address"},
     {"media"},
     {"cms"},
-    {"media.keys", "media.sprite_format", "object_storage", "config"},
+    {"media.keys", "media.sprite_format", "media.rgbd_format", "object_storage", "config"},
 ]
 
 
