@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/joyful_exaltation_/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/joyful-exaltation_1797463985.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/joyful-exaltation_1772496865.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/joyful-exaltation_1791510211_sprite_sheet.jpg
   frames: 60
   columns: 5

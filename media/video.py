@@ -14,7 +14,6 @@ from media.keys import (
     hero_thumbnail_key,
     new_content_video_key,
 )
-from media.rgbd_format import RGBD_FPS
 from media.sprite_format import DEFAULT_SPRITE_COLUMNS, SPRITE_FPS, sprite_rows
 from object_storage import public_asset_url, upload_file
 
@@ -385,26 +384,6 @@ def generate_thumbnail(
         raise ValueError(f"Thumbnail extraction failed: {result.stderr}")
 
 
-def _generate_poster(video_path: str, output_path: str, start_time: float, duration: float) -> None:
-    """The first frame of a range, as the point cloud samples it, so a poster fades into its own cloud."""
-    seek_time = start_time + get_video_info(video_path)['start_time']
-    cmd = [
-        'ffmpeg',
-        '-y',
-        '-ss', str(seek_time),
-        '-i', video_path,
-        '-t', str(duration),
-        '-vf', f'fps={RGBD_FPS},scale=1280:720:force_original_aspect_ratio=decrease',
-        '-frames:v', '1',
-        '-c:v', 'libwebp',
-        '-quality', '80',
-        output_path
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise ValueError(f"Poster extraction failed: {result.stderr}")
-
-
 def extract_thumbnail_frames(video_path: str, num_frames: int, width: int, height: int) -> list[str]:
     """Evenly spaced timeline frames as base64 JPEGs. Works with any codec ffmpeg reads."""
     duration = get_video_info(video_path)['duration']
@@ -465,7 +444,7 @@ def generate_sprite_and_poster(
     sprite_start: float,
     sprite_duration: float,
 ) -> dict:
-    """Upload a sprite sheet of the chosen range and a poster of its first frame."""
+    """Upload a sprite sheet of the chosen range and a poster, always of the first frame."""
     _require_ffmpeg()
     version = str(int(time.time()))
 
@@ -476,7 +455,7 @@ def generate_sprite_and_poster(
         _upload_local_file(sprite_path, sprite_key, 'image/jpeg')
 
         thumb_path = os.path.join(temp_dir, 'thumb.webp')
-        _generate_poster(video_path, thumb_path, sprite_start, sprite_duration)
+        generate_thumbnail(video_path, thumb_path)
         thumbnail_key = hero_thumbnail_key(project_slug, version)
         _upload_local_file(thumb_path, thumbnail_key, 'image/webp')
 

@@ -1,0 +1,31 @@
+{
+  "frames": 30,
+  "columns": 6,
+  "rows": 5,
+  "atlas_version": 1773106542,
+  "source_width": 1080,
+  "source_height": 608,
+  "aspect_ratio": 1.7763157894736843,
+  "depth_normalization": {
+    "global_min": 0.0,
+    "global_max": 1737.0
+  },
+  "resolutions": {
+    "320x180": {
+      "frame_width": 320,
+      "frame_height": 180,
+      "sheet_width": 1920,
+      "sheet_height": 900,
+      "rgb_file": "rgb_320x180.webp",
+      "depth_file": "depth_320x180.webp"
+    },
+    "640x360": {
+      "frame_width": 640,
+      "frame_height": 360,
+      "sheet_width": 3840,
+      "sheet_height": 1800,
+      "rgb_file": "rgb_640x360.webp",
+      "depth_file": "depth_640x360.webp"
+    }
+  }
+}

@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/tales_from_the_telescope/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/tales-from-the-telescope_1797463985.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/tales-from-the-telescope_1772496975.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/tales_from_the_telescope_sprite_sheet.jpg
   video_width: 1080
   video_height: 864

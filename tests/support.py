@@ -134,8 +134,6 @@ def managed_test_app(
         "OBJECT_STORAGE_SECRET_ACCESS_KEY": "secret" if storage_configured else "",
         "AWS_ACCESS_KEY_ID": "",
         "AWS_SECRET_ACCESS_KEY": "",
-        "MODAL_TOKEN_ID": "",
-        "MODAL_TOKEN_SECRET": "",
         "OBJECT_STORAGE_BUCKET": "bucket",
         "OBJECT_STORAGE_PUBLIC_BASE_URL": PUBLIC_BASE_URL,
         "OBJECT_STORAGE_LEGACY_PUBLIC_BASE_URLS": "",

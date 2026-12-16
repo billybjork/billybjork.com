@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/lance_skiiiwalker_-_i_woke_up/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/lance-skiiiwalker-i-woke-up_1797463985.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/lance-skiiiwalker-i-woke-up_1772496883.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/lance_skiiiwalker_-_i_woke_up_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

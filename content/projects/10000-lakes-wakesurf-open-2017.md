@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/10,000_lakes_wakesurf_open___2017/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/10000-lakes-wakesurf-open-2017_1797463985.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/10000-lakes-wakesurf-open-2017_1772496779.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/10k-lakes--_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

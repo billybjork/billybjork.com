@@ -12,7 +12,6 @@ video:
     columns: 5
     sizes:
     - 320x180
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/young-hungry_1797463985.webp
 ---
 
 ## Breakfast

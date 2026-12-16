@@ -6,7 +6,7 @@ pinned: false
 draft: false
 video:
   hls: https://d17y8p6t5eu2ht.cloudfront.net/videos/founder_stories_-_tiki_fredericksen/master.m3u8
-  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/founder-stories-tiki-fredericksen_1797463985.webp
+  thumbnail: https://d17y8p6t5eu2ht.cloudfront.net/images/thumbnails/founder-stories-tiki-fredericksen_1772496836.webp
   spriteSheet: https://d17y8p6t5eu2ht.cloudfront.net/images/sprite-sheets/founder-stories-tiki_sprite_sheet.jpg
   video_width: 1920
   video_height: 1080

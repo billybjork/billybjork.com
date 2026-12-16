@@ -1,16 +1,12 @@
 """Projects: markdown files under content/projects, and the views of them the site renders."""
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-import threading
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from functools import cached_property
 
 from cms.documents import (
-    Document,
     archive_document,
     delete_document,
     read_document,
@@ -22,9 +18,6 @@ from cms.paths import get_content_paths
 from media.rgbd_format import RgbdSprite
 from media.sprite_format import DEFAULT_SPRITE_COLUMNS, DEFAULT_SPRITE_FRAMES, sprite_rows
 from object_storage import extract_public_asset_urls, rewrite_managed_public_url
-
-# Held from reading a project to writing it back, so a save and the atlas builder cannot undo each other.
-project_write_lock = threading.RLock()
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -117,16 +110,6 @@ class ProjectVideo:
 
     def to_stored(self) -> dict:
         return {key: value for key, value in self.to_payload().items() if value is not None}
-
-    def with_rgbd_of(self, stored: "ProjectVideo") -> "ProjectVideo":
-        """Keep the stored atlases if they still show this video and range; an editor opened before
-        they were made does not know of them."""
-        same_clip = (self.hls, self.sprite_start, self.sprite_duration) == (
-            stored.hls,
-            stored.sprite_start,
-            stored.sprite_duration,
-        )
-        return replace(self, rgbd=stored.rgbd if same_clip else None)
 
     @property
     def asset_urls(self) -> set[str]:
@@ -262,15 +245,6 @@ def _project_file(slug: str):
     return get_content_paths().projects_dir / f"{slug}.md"
 
 
-def _revision(document: Document) -> str:
-    """Of everything an editor can change. The server adds `rgbd` by itself, which must not conflict with a save."""
-    frontmatter = dict(document.frontmatter)
-    if isinstance(frontmatter.get("video"), dict):
-        frontmatter["video"] = {key: value for key, value in frontmatter["video"].items() if key != "rgbd"}
-    content = json.dumps([frontmatter, document.markdown], default=str)
-    return "sha256:" + hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
-
-
 def load_project(slug: str) -> ProjectInfo | None:
     if not validate_slug(slug):
         return None
@@ -289,7 +263,7 @@ def load_project(slug: str) -> ProjectInfo | None:
         video=ProjectVideo.from_stored(frontmatter.get("video")),
         youtube_link=_non_empty_string(frontmatter.get("youtube")),
         og_image=_asset_url(frontmatter.get("og_image")),
-        revision=_revision(document),
+        revision=document.revision,
     )
 
 
