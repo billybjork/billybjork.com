@@ -2,11 +2,12 @@ import '../project/styles.css';
 import './styles.css';
 import { registerHomepageRuntime } from '../core/runtime-registry';
 import { initProjectInteractions } from '../project/interactions';
-import { DEFAULT_SETTINGS } from './config';
+import { settingsForDevice } from './config';
 import { initControls } from './controls';
 import { PointCloudScene } from './scene';
+import { initStats } from './stats';
 
-const settings = { ...DEFAULT_SETTINGS };
+const settings = settingsForDevice();
 const listScene = document.getElementById('pc-list-scene')!;
 const canvas = document.getElementById('shared-depth-canvas') as HTMLCanvasElement;
 const panel = document.getElementById('controls-panel');
@@ -18,3 +19,4 @@ if (panel) {
 }
 registerHomepageRuntime(scene.projects);
 scene.init(canvas);
+if (new URLSearchParams(window.location.search).get('stats') === '1') initStats(scene, settings);

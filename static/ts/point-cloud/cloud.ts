@@ -7,11 +7,12 @@ import {
   Points,
   ShaderMaterial,
   Vector2,
+  type Texture,
 } from 'three';
-import { disposeAtlas, type Atlas } from './atlas';
-import { CAMERA_Z, PLANE_HEIGHT, type Settings } from './config';
+import type { AtlasPixels } from './atlas';
+import { CAMERA_Z, PLANE_HEIGHT, POINT_SIZE_UNIT_PX, type Settings } from './config';
 import { depthPrepassFragmentShader, fragmentShader, vertexShader } from './shaders';
-import { gradientStep, pointStride } from './sprites';
+import { gradientStep } from './sprites';
 
 /** Makes up for the darkening of soft points drawn over a strict depth pass. */
 const COLOR_GAIN = 1.18;
@@ -29,24 +30,22 @@ interface SharedGeometry {
 const sharedGeometries = new Map<string, SharedGeometry>();
 
 /** One UV per point, on a texel centre so neighbouring texels never blend. */
-export function pointUvs(frameWidth: number, frameHeight: number, stride: number): Float32Array {
-  const across = Math.ceil(frameWidth / stride);
-  const down = Math.ceil(frameHeight / stride);
-  const uvs = new Float32Array(across * down * 2);
+export function pointUvs(frameWidth: number, frameHeight: number): Float32Array {
+  const uvs = new Float32Array(frameWidth * frameHeight * 2);
   let index = 0;
-  for (let y = 0; y < down; y += 1) {
-    for (let x = 0; x < across; x += 1) {
-      uvs[index++] = (x * stride + 0.5) / frameWidth;
-      uvs[index++] = (y * stride + 0.5) / frameHeight;
+  for (let y = 0; y < frameHeight; y += 1) {
+    for (let x = 0; x < frameWidth; x += 1) {
+      uvs[index++] = (x + 0.5) / frameWidth;
+      uvs[index++] = (y + 0.5) / frameHeight;
     }
   }
   return uvs;
 }
 
-function acquireGeometry(key: string, frameWidth: number, frameHeight: number, stride: number): BufferGeometry {
+function acquireGeometry(key: string, frameWidth: number, frameHeight: number): BufferGeometry {
   let shared = sharedGeometries.get(key);
   if (!shared) {
-    const uvs = new BufferAttribute(pointUvs(frameWidth, frameHeight, stride), 2);
+    const uvs = new BufferAttribute(pointUvs(frameWidth, frameHeight), 2);
     const geometry = new BufferGeometry();
     geometry.setAttribute('pixelUV', uvs);
     // Positions come from the shader, so the point count has to be said outright.
@@ -68,6 +67,12 @@ function releaseGeometry(key: string): void {
   }
 }
 
+/** A thumbnail's points, sized and spaced for the card they are drawn over. */
+export interface PointFit {
+  size: number;
+  blendDepth: number;
+}
+
 /** What a thumbnail's motion decides each frame, on top of the settings. */
 export interface CloudFrame {
   frameIndex: number;
@@ -83,16 +88,15 @@ export interface CloudFrame {
 
 type CloudUniforms = ReturnType<typeof createUniforms>;
 
-function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: number) {
+function createUniforms({ sprite, layout }: AtlasPixels, texture: Texture, planeWidth: number) {
   return {
-    rgbAtlas: { value: rgb },
-    depthAtlas: { value: depth },
-    atlasSize: { value: new Vector2(resolution.sheet_width, resolution.sheet_height) },
-    frameSize: { value: new Vector2(resolution.frame_width, resolution.frame_height) },
-    gradientStep: { value: new Vector2(...gradientStep(resolution)) },
+    atlas: { value: texture },
+    atlasSize: { value: new Vector2(layout.sheetWidth, layout.sheetHeight) },
+    frameSize: { value: new Vector2(layout.frameWidth, layout.frameHeight) },
+    gradientStep: { value: new Vector2(...gradientStep(layout.frameWidth, layout.frameHeight)) },
     planeSize: { value: new Vector2(planeWidth, PLANE_HEIGHT) },
     columns: { value: sprite.columns },
-    sizeAttenuation: { value: 3 * CAMERA_Z },
+    sizeAttenuation: { value: POINT_SIZE_UNIT_PX * CAMERA_Z },
     colorGain: { value: COLOR_GAIN },
     opacityBoost: { value: OPACITY_BOOST },
     alphaClip: { value: ALPHA_CLIP },
@@ -107,6 +111,7 @@ function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: n
     time: { value: 0 },
     colorMode: { value: 0 },
     pointSize: { value: 0 },
+    blendDepth: { value: 0 },
     edgeThreshold: { value: 0 },
     ambientWaveFrequency: { value: 0 },
     ambientWaveSpeed: { value: 0 },
@@ -115,19 +120,26 @@ function createUniforms({ sprite, resolution, rgb, depth }: Atlas, planeWidth: n
   };
 }
 
-/** One project's points on the GPU. Owns its atlas, and frees everything on dispose. */
+/** One project's points on the GPU. Owns its texture, and frees everything on dispose. */
 export class PointCloud {
   readonly object = new Group();
   readonly planeWidth: number;
+  readonly frames: number;
+  readonly pointsAcross: number;
+  readonly pointCount: number;
   private readonly uniforms: CloudUniforms;
   private readonly materials: ShaderMaterial[];
-  private readonly points: Points<BufferGeometry, ShaderMaterial>[];
-  private geometryKey = '';
+  private readonly geometryKey: string;
 
-  constructor(readonly atlas: Atlas, density: number) {
-    const { frame_width: width, frame_height: height } = atlas.resolution;
+  constructor(atlas: AtlasPixels, private readonly texture: Texture) {
+    const { frameWidth: width, frameHeight: height } = atlas.layout;
+    this.frames = atlas.sprite.frames;
+    this.pointsAcross = width;
+    this.pointCount = width * height;
     this.planeWidth = PLANE_HEIGHT * (width / height);
-    this.uniforms = createUniforms(atlas, this.planeWidth);
+    this.uniforms = createUniforms(atlas, texture, this.planeWidth);
+    this.geometryKey = `${width}x${height}`;
+    const geometry = acquireGeometry(this.geometryKey, width, height);
 
     const depthPass = new ShaderMaterial({
       vertexShader,
@@ -146,30 +158,15 @@ export class PointCloud {
       blending: NormalBlending,
     });
     this.materials = [depthPass, colorPass];
-    this.points = this.materials.map((material) => new Points(new BufferGeometry(), material));
-    this.points.forEach((points, order) => {
+    this.materials.forEach((material, order) => {
+      const points = new Points(geometry, material);
       points.frustumCulled = false;
       points.renderOrder = order;
       this.object.add(points);
     });
-    this.setDensity(density);
   }
 
-  setDensity(density: number): void {
-    const { frame_width: width, frame_height: height } = this.atlas.resolution;
-    const stride = pointStride(this.atlas.resolution, density);
-    const key = `${width}x${height}@${stride}`;
-    if (key === this.geometryKey) return;
-
-    const geometry = acquireGeometry(key, width, height, stride);
-    this.points.forEach((points) => {
-      points.geometry = geometry;
-    });
-    releaseGeometry(this.geometryKey);
-    this.geometryKey = key;
-  }
-
-  update(frame: CloudFrame, settings: Settings): void {
+  update(frame: CloudFrame, fit: PointFit, settings: Settings): void {
     const u = this.uniforms;
     u.frameIndex.value = frame.frameIndex;
     u.depthAmount.value = frame.depthAmount;
@@ -180,7 +177,8 @@ export class PointCloud {
     u.opacity.value = frame.opacity;
     u.time.value = frame.time;
     u.colorMode.value = frame.colorMode;
-    u.pointSize.value = settings.pointSize;
+    u.pointSize.value = fit.size;
+    u.blendDepth.value = fit.blendDepth;
     u.edgeThreshold.value = settings.edgeThreshold;
     u.ambientWaveFrequency.value = settings.ambientWaveFrequency;
     u.ambientWaveSpeed.value = settings.ambientWaveSpeed;
@@ -191,7 +189,6 @@ export class PointCloud {
   dispose(): void {
     this.materials.forEach((material) => material.dispose());
     releaseGeometry(this.geometryKey);
-    this.geometryKey = '';
-    disposeAtlas(this.atlas);
+    this.texture.dispose();
   }
 }

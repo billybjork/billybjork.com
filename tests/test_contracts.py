@@ -130,6 +130,7 @@ class FrontendMarkupTests(unittest.TestCase):
             point_cloud = app.client.get("/test").text
             self.assertIn("build/point-cloud.js", point_cloud)
             self.assertIn("build/point-cloud.css", point_cloud)
+            self.assertIn("build/point-cloud-atlas.js", point_cloud)
             self.assertNotIn("build/homepage.js", point_cloud)
 
             valentine = app.client.get("/will-you-be-my-valentine").text

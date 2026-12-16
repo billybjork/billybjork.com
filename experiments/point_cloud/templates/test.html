@@ -6,7 +6,9 @@
 {% endblock %}
 
 {% block content %}
-<canvas id="shared-depth-canvas" aria-hidden="true"></canvas>
+<div class="pc-cloud-layer" aria-hidden="true">
+    <canvas id="shared-depth-canvas" data-atlas-worker="{{ static_url(request, 'build/point-cloud-atlas.js') }}"></canvas>
+</div>
 <div
     class="page-container{% if opening_slug %} pc-opening{% endif %}"
     id="pc-list-scene"

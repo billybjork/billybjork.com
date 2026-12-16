@@ -32,15 +32,50 @@ body.pc-detail-mode.pc-header-collapsed main {
     padding-top: 0;
 }
 
-#shared-depth-canvas {
-    position: fixed;
+/* The whole page, so the canvas can scroll with it without making it any longer. */
+.pc-cloud-layer {
+    position: absolute;
     inset: 0;
-    width: 100vw;
-    /* The largest the viewport gets, so a phone's URL bar sliding away neither resizes it nor uncovers a strip. */
-    height: 100vh;
-    height: 100lvh;
+    overflow: clip;
     pointer-events: none;
     z-index: 20;
+}
+
+#shared-depth-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    /* The largest the viewport gets, so a phone's URL bar sliding away neither resizes it nor uncovers a strip. */
+    height: calc(100vh + 2 * var(--pc-overscan, 0px));
+    height: calc(100lvh + 2 * var(--pc-overscan, 0px));
+}
+
+#shared-depth-canvas.pc-canvas-fixed {
+    position: fixed;
+    top: calc(-1 * var(--pc-overscan, 0px));
+    transform: none !important;
+}
+
+.pc-stats {
+    position: fixed;
+    top: max(0.5rem, env(safe-area-inset-top));
+    left: 0.5rem;
+    z-index: 200;
+    padding: 0.4rem 0.6rem;
+    background: rgba(0, 0, 0, 0.75);
+    color: #7dff9a;
+    font: 11px/1.35 ui-monospace, monospace;
+}
+
+.pc-stats pre {
+    margin: 0 0 0.3rem;
+    font: inherit;
+}
+
+.pc-stats button {
+    margin-right: 0.5rem;
+    font: inherit;
 }
 
 .page-container {

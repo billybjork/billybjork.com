@@ -29,9 +29,6 @@ function longerEdge({ frame_width, frame_height }: FrameSize): number {
   return Math.max(frame_width, frame_height);
 }
 
-/** A screen this narrow shows the cloud too small for a larger atlas to add anything. */
-const SMALL_SCREEN_WIDTH = 640;
-
 export function readRgbdSprite(json: string | undefined): RgbdSprite | null {
   if (!json) return null;
   try {
@@ -46,13 +43,12 @@ export function readRgbdSprite(json: string | undefined): RgbdSprite | null {
 /** The smallest atlas with a texel for every point, or the largest there is, among those the GPU can hold. */
 export function chooseResolution(
   sprite: RgbdSprite,
-  options: { density: number; viewportWidth: number; maxTextureSize: number }
+  options: { density: number; maxTextureSize: number }
 ): SpriteResolution | null {
   const usable = Object.values(sprite.resolutions)
     .filter((resolution) => resolution.frame_width > 0 && resolution.frame_height > 0
       && Math.max(resolution.sheet_width, resolution.sheet_height) <= options.maxTextureSize)
     .sort((a, b) => longerEdge(a) - longerEdge(b));
-  if (options.viewportWidth <= SMALL_SCREEN_WIDTH) return usable[0] ?? null;
 
   const pointsAlong = REFERENCE_EDGE * options.density;
   return usable.find((resolution) => longerEdge(resolution) >= pointsAlong) ?? usable.at(-1) ?? null;
@@ -63,10 +59,14 @@ export function pointStride(frame: FrameSize, density: number): number {
   return Math.max(1, Math.round(longerEdge(frame) / (REFERENCE_EDGE * clamp(density, 0.01, 1))));
 }
 
-/** One reference texel, as a fraction of the frame each way: the same edges scatter whichever atlas is loaded. */
-export function gradientStep(frame: FrameSize): [x: number, y: number] {
-  const texels = longerEdge(frame) / REFERENCE_EDGE;
-  return [texels / frame.frame_width, texels / frame.frame_height];
+/**
+ * One reference texel, as a fraction of the frame each way: the same edges
+ * scatter whichever atlas is loaded. At least half a texel, or an edge between
+ * two points would read as a gentle slope.
+ */
+export function gradientStep(width: number, height: number): [x: number, y: number] {
+  const texels = Math.max(0.5, Math.max(width, height) / REFERENCE_EDGE);
+  return [texels / width, texels / height];
 }
 
 export function atlasUrl(sprite: RgbdSprite, file: string): string {

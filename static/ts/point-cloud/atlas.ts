@@ -1,59 +1,62 @@
-import { ClampToEdgeWrapping, LinearFilter, NoColorSpace, Texture } from 'three';
+import type { FromWorker, ToWorker } from './atlas-worker';
+import { packedLayout, sheetLayout, type SheetLayout } from './pack';
 import { atlasUrl, type RgbdSprite, type SpriteResolution } from './sprites';
 
-export interface Atlas {
+/** A project's frames, decoded: colour in RGB, depth in alpha, one texel per point. */
+export interface AtlasPixels {
   sprite: RgbdSprite;
-  resolution: SpriteResolution;
-  rgb: Texture;
-  depth: Texture;
+  layout: SheetLayout;
+  texels: Uint8Array<ArrayBuffer>;
 }
 
-async function loadTexture(url: string, signal: AbortSignal): Promise<Texture> {
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-  const bitmap = await createImageBitmap(await response.blob(), {
-    colorSpaceConversion: 'none',
-    premultiplyAlpha: 'none',
-  });
-
-  const texture = new Texture(bitmap);
-  // The shader reads colour as stored and writes it as read, so three must not convert it on the way in.
-  texture.colorSpace = NoColorSpace;
-  texture.minFilter = LinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.wrapS = ClampToEdgeWrapping;
-  texture.wrapT = ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
-  texture.flipY = false;
-  texture.needsUpdate = true;
-  // The GPU has its copy now; the decoded bitmap is tens of megabytes.
-  texture.onUpdate = () => bitmap.close();
-  return texture;
+interface Pending {
+  resolve(texels: Uint8Array<ArrayBuffer>): void;
+  reject(reason: unknown): void;
 }
 
-export async function loadAtlas(sprite: RgbdSprite, resolution: SpriteResolution, signal: AbortSignal): Promise<Atlas> {
-  const loads = await Promise.allSettled([
-    loadTexture(atlasUrl(sprite, resolution.rgb_file), signal),
-    loadTexture(atlasUrl(sprite, resolution.depth_file), signal),
-  ]);
-  const [rgb, depth] = loads;
-  if (rgb.status === 'fulfilled' && depth.status === 'fulfilled' && !signal.aborted) {
-    return { sprite, resolution, rgb: rgb.value, depth: depth.value };
+/** The page's side of `atlas-worker.ts`. */
+export class AtlasLoader {
+  private readonly pending = new Map<number, Pending>();
+  private nextId = 0;
+
+  constructor(private readonly worker: Worker) {
+    worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
+      const request = this.pending.get(data.id);
+      this.pending.delete(data.id);
+      if ('error' in data) request?.reject(new Error(data.error));
+      else request?.resolve(data.texels);
+    });
+    worker.addEventListener('error', (event) => {
+      this.pending.forEach(({ reject }) => reject(new Error(event.message || 'The atlas worker failed')));
+      this.pending.clear();
+    });
   }
 
-  loads.forEach((load) => {
-    if (load.status === 'fulfilled') discardTexture(load.value);
-  });
-  signal.throwIfAborted();
-  throw loads.find((load) => load.status === 'rejected')?.reason;
-}
+  /** `stride`: how many of the atlas's texels apart the points sit. */
+  async load(sprite: RgbdSprite, resolution: SpriteResolution, stride: number, signal: AbortSignal): Promise<AtlasPixels> {
+    signal.throwIfAborted();
+    const id = this.nextId++;
+    const sheet = sheetLayout(resolution);
+    const texels = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      signal.addEventListener('abort', () => {
+        if (!this.pending.delete(id)) return;
+        this.send({ cancel: id });
+        reject(signal.reason);
+      }, { once: true });
+      this.send({
+        id,
+        // Absolute: a worker resolves against its own script.
+        rgbUrl: new URL(atlasUrl(sprite, resolution.rgb_file), document.baseURI).href,
+        depthUrl: new URL(atlasUrl(sprite, resolution.depth_file), document.baseURI).href,
+        sheet,
+        stride,
+      });
+    });
+    return { sprite, layout: packedLayout(sheet, stride), texels };
+  }
 
-function discardTexture(texture: Texture): void {
-  (texture.image as ImageBitmap).close();
-  texture.dispose();
-}
-
-export function disposeAtlas(atlas: Atlas): void {
-  discardTexture(atlas.rgb);
-  discardTexture(atlas.depth);
+  private send(message: ToWorker): void {
+    this.worker.postMessage(message);
+  }
 }

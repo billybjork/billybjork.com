@@ -85,6 +85,11 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     this.transition.abort();
   }
 
+  /** Mid-transition: script is moving cards and scroll together. */
+  get isMoving(): boolean {
+    return this.running !== null;
+  }
+
   get isDetailOpen(): boolean {
     return this.active !== null;
   }

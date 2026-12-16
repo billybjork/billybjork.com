@@ -1,6 +1,6 @@
 import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { PointCloud } from './cloud';
-import { CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, PLANE_HEIGHT, type Settings } from './config';
+import { CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, PLANE_HEIGHT, POINT_SIZE_UNIT_PX, type Settings } from './config';
 import { clamp, ease, naturalCoherence, viewportPosition, wrapFrame } from './math';
 import { pixelsPerWorld, type SharedRenderer } from './renderer';
 import { lerp, tween, type Easing } from './tween';
@@ -111,8 +111,8 @@ export class Thumbnail {
     this.cloud = null;
   }
 
-  setDensity(density: number): void {
-    this.cloud?.setDensity(density);
+  get pointCount(): number {
+    return this.cloud?.pointCount ?? 0;
   }
 
   /** The hero video is in front, so there is nothing to draw. */
@@ -192,9 +192,10 @@ export class Thumbnail {
     this.panY = approach(this.panY, frozen ? 0 : -frame.pointerY * settings.mouseParallax * 0.6, panRate);
 
     if (!this.frozenFrame) {
-      this.frameIndex = wrapFrame(frame.progress, cloud.atlas.sprite.frames);
+      this.frameIndex = wrapFrame(frame.progress, cloud.frames);
     }
 
+    this.placeOver(rect, cloud.planeWidth, renderer);
     const { coherence } = this.values;
     // Only scatter follows coherence below 0: depth doing so would pull the cloud at the camera.
     const coherent = clamp(coherence, 0, 1);
@@ -209,11 +210,20 @@ export class Thumbnail {
       opacity: lerp(settings.opacityEdge, settings.opacity, coherent) * this.values.opacity * this.reveal,
       time: frame.time,
       colorMode: frame.colorMode,
+    }, {
+      size: this.pointSize(rect, cloud, settings, renderer),
+      blendDepth: settings.blendDepth * this.group.scale.z,
     }, settings);
 
     this.group.visible = true;
-    this.placeOver(rect, cloud.planeWidth, renderer);
     this.orient(depthAmount, renderer);
+  }
+
+  /** In the units of `pointSize`. */
+  private pointSize(rect: Rect, cloud: PointCloud, settings: Settings, renderer: SharedRenderer): number {
+    if (settings.pointOverlap <= 0) return settings.pointSize;
+    const spacing = (rect.width * CLOUD_FILL_FACTOR * renderer.pixelRatio) / cloud.pointsAcross;
+    return (spacing * settings.pointOverlap) / POINT_SIZE_UNIT_PX;
   }
 
   private placeOver(rect: Rect, planeWidth: number, renderer: SharedRenderer): void {

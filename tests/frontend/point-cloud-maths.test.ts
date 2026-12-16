@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { loadAtlas } from '../../static/ts/point-cloud/atlas';
+import { AtlasLoader } from '../../static/ts/point-cloud/atlas';
+import type { FromWorker, ToWorker } from '../../static/ts/point-cloud/atlas-worker';
 import { pointUvs } from '../../static/ts/point-cloud/cloud';
 import { ease, naturalCoherence, viewportPosition, wrapFrame } from '../../static/ts/point-cloud/math';
+import { packAtlas, packedLayout } from '../../static/ts/point-cloud/pack';
+import { anchorShift } from '../../static/ts/point-cloud/renderer';
 import { isColorModeKey } from '../../static/ts/point-cloud/scene';
 import { atlasUrl, chooseResolution, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
 import { projectSlugFromSceneUrl, sceneUrl } from '../../static/ts/point-cloud/url';
@@ -27,16 +30,12 @@ const SPRITE: RgbdSprite = {
   atlas_version: 7,
   resolutions: { large: resolution(640), small: resolution(320) },
 };
-const DESKTOP = { density: 0.5, viewportWidth: 1440, maxTextureSize: 16384 };
+const DESKTOP = { density: 0.5, maxTextureSize: 16384 };
 
 describe('choosing an atlas', () => {
   it('takes the smallest with a texel for every point', () => {
     expect(chooseResolution(SPRITE, DESKTOP)?.frame_width).toBe(320);
     expect(chooseResolution(SPRITE, { ...DESKTOP, density: 0.55 })?.frame_width).toBe(640);
-  });
-
-  it('takes the smallest on a small screen at any density', () => {
-    expect(chooseResolution(SPRITE, { ...DESKTOP, density: 1, viewportWidth: 390 })?.frame_width).toBe(320);
   });
 
   it('never takes one the GPU cannot hold', () => {
@@ -47,7 +46,6 @@ describe('choosing an atlas', () => {
   it('spaces points the same from either atlas', () => {
     expect(pointStride(resolution(640), 0.5)).toBe(2);
     expect(pointStride(resolution(320), 0.5)).toBe(1);
-    expect(pointUvs(640, 480, 2).length).toBe(pointUvs(320, 240, 1).length);
   });
 
   it('treats a portrait frame as a landscape one on its side', () => {
@@ -59,12 +57,12 @@ describe('choosing an atlas', () => {
     expect(chooseResolution(portrait, DESKTOP)?.frame_height).toBe(320);
     expect(chooseResolution(portrait, { ...DESKTOP, density: 0.55 })?.frame_height).toBe(640);
     expect(pointStride(turned(640), 0.5)).toBe(2);
-    expect(gradientStep(resolution(320))).toEqual([1 / 640, 1 / 480]);
-    expect(gradientStep(turned(320))).toEqual([1 / 480, 1 / 640]);
+    expect(gradientStep(320, 240)).toEqual([1 / 640, 1 / 480]);
+    expect(gradientStep(240, 320)).toEqual([1 / 480, 1 / 640]);
   });
 
   it('puts points on texel centres', () => {
-    expect(Array.from(pointUvs(4, 2, 2))).toEqual([0.125, 0.25, 0.625, 0.25]);
+    expect(Array.from(pointUvs(2, 1))).toEqual([0.25, 0.5, 0.75, 0.5]);
   });
 
   it('versions atlas URLs and refuses metadata it cannot use', () => {
@@ -74,9 +72,65 @@ describe('choosing an atlas', () => {
     expect(readRgbdSprite(JSON.stringify(SPRITE))).toEqual(SPRITE);
   });
 
-  it('rejects when an atlas is missing', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
-    await expect(loadAtlas(SPRITE, SPRITE.resolutions.small!, new AbortController().signal)).rejects.toThrow('404');
+});
+
+describe('loading an atlas', () => {
+  class FakeWorker extends EventTarget {
+    readonly sent: ToWorker[] = [];
+    postMessage(message: ToWorker): void { this.sent.push(message); }
+    answer(data: FromWorker): void { this.dispatchEvent(new MessageEvent('message', { data })); }
+  }
+  const setUp = () => {
+    const worker = new FakeWorker();
+    const request = new AbortController();
+    const loading = new AtlasLoader(worker as unknown as Worker)
+      .load(SPRITE, SPRITE.resolutions.small!, 2, request.signal);
+    return { worker, request, loading };
+  };
+
+  it('resolves with a texel per point', async () => {
+    const { worker, loading } = setUp();
+    worker.answer({ id: 0, texels: new Uint8Array(4) });
+    expect((await loading).layout).toEqual({ frameWidth: 160, frameHeight: 120, sheetWidth: 960, sheetHeight: 1080 });
+  });
+
+  it('rejects when one is missing', async () => {
+    const { worker, loading } = setUp();
+    worker.answer({ id: 0, error: 'HTTP 404' });
+    await expect(loading).rejects.toThrow('404');
+  });
+
+  it('tells the worker to stop when the card has gone', async () => {
+    const { worker, request, loading } = setUp();
+    request.abort();
+    await expect(loading).rejects.toThrow();
+    expect(worker.sent.at(-1)).toEqual({ cancel: 0 });
+  });
+});
+
+describe('packing an atlas', () => {
+  const rgba = (values: number[]) => new Uint8ClampedArray(values.flatMap((value) => [value, value, value, 255]));
+
+  it('puts depth in alpha, and changes nothing at a point per texel', () => {
+    const sheet = { frameWidth: 2, frameHeight: 1, sheetWidth: 2, sheetHeight: 1 };
+    expect(Array.from(packAtlas(rgba([10, 20]), rgba([30, 40]), sheet, 1))).toEqual([10, 10, 10, 30, 20, 20, 20, 40]);
+  });
+
+  it('averages the nearest surface under a point, and never across frames', () => {
+    const sheet = { frameWidth: 3, frameHeight: 1, sheetWidth: 6, sheetHeight: 1 };
+    expect(packedLayout(sheet, 2)).toEqual({ frameWidth: 2, frameHeight: 1, sheetWidth: 4, sheetHeight: 1 });
+    const packed = packAtlas(rgba([10, 20, 30, 40, 50, 60]), rgba([100, 104, 7, 200, 10, 9]), sheet, 2);
+    const texel = (index: number) => [packed[index * 4], packed[index * 4 + 3]];
+    expect([0, 1, 2, 3].map(texel)).toEqual([[15, 102], [30, 7], [40, 200], [60, 9]]);
+  });
+});
+
+describe('the canvas in the page', () => {
+  it('stays put until the page has gone far enough, then moves by whole pixels to surround the viewport', () => {
+    expect(anchorShift(-320)).toBe(0);
+    expect(anchorShift(-390)).toBe(0);
+    expect(anchorShift(-500.4)).toBe(180);
+    expect(anchorShift(-100)).toBe(-220);
   });
 });
 

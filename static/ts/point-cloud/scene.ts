@@ -1,19 +1,19 @@
 import { isEditingActive } from '../core/edit-state';
 import { watchReducedMotion } from '../core/reduced-motion';
-import { loadAtlas } from './atlas';
+import { AtlasLoader } from './atlas';
 import { readCards, type Card } from './card';
 import { PointCloud } from './cloud';
-import { COLOR_MODES, withoutMotion, type Settings } from './config';
+import { CANVAS_OVERSCAN_PX, COLOR_MODES, withoutMotion, type Settings } from './config';
 import { clamp, ease } from './math';
 import { ProjectTransitions } from './projects';
 import { SharedRenderer } from './renderer';
-import { chooseResolution, type SpriteResolution } from './sprites';
+import { chooseResolution, pointStride, type SpriteResolution } from './sprites';
 
 /** Clouds load and unload by how many viewport heights away their cards are. The gap stops them flapping. */
 const LOAD_WITHIN = 1.5;
 const UNLOAD_BEYOND = 4;
-/** Depth and scatter reach this far past a card's box. */
-const DRAW_MARGIN_PX = 180;
+/** Depth and scatter reach this far to the side of a card's box. */
+const SIDE_MARGIN_PX = 180;
 /** A stall longer than this counts as one frame, not as that much motion. */
 const MAX_FRAME_SECONDS = 0.1;
 const SCROLL_SETTLE_MS = 140;
@@ -31,10 +31,14 @@ export function isColorModeKey(event: KeyboardEvent): boolean {
 
 interface CloudSlot {
   card: Card;
-  /** The atlas loaded or loading. */
-  resolution: SpriteResolution | null;
+  /** The atlas and spacing loaded or loading, as `loadKey` names them. */
+  loaded: string | null;
   request: AbortController | null;
   failed: boolean;
+}
+
+function loadKey(resolution: SpriteResolution, stride: number): string {
+  return `${resolution.rgb_file}@${stride}`;
 }
 
 /**
@@ -46,6 +50,8 @@ export class PointCloudScene {
   private readonly slots: CloudSlot[];
   readonly projects: ProjectTransitions;
   private renderer: SharedRenderer | null = null;
+  private atlases: AtlasLoader | null = null;
+  private drawMs = 0;
   private contextLost = false;
   private reducedMotion = false;
 
@@ -66,7 +72,7 @@ export class PointCloudScene {
     this.cards = readCards(listScene);
     this.slots = this.cards
       .filter((card) => card.sprite)
-      .map((card) => ({ card, resolution: null, request: null, failed: false }));
+      .map((card) => ({ card, loaded: null, request: null, failed: false }));
     this.projects = new ProjectTransitions(listScene, this.cards, {
       settings: () => this.settings,
       reducedMotion: () => this.reducedMotion,
@@ -82,7 +88,8 @@ export class PointCloudScene {
     });
 
     try {
-      this.renderer = new SharedRenderer(canvas);
+      this.atlases = new AtlasLoader(new Worker(canvas.dataset.atlasWorker!));
+      this.renderer = new SharedRenderer(canvas, this.settings.maxPixelRatio);
       this.watchContext(canvas);
       this.watchCards();
       this.watchInput();
@@ -97,7 +104,6 @@ export class PointCloudScene {
 
   /** A control changed a setting. */
   applySettings(): void {
-    this.slots.forEach(({ card }) => card.thumbnail.setDensity(this.settings.pointDensity));
     this.updateResidency();
     this.wake();
   }
@@ -194,23 +200,31 @@ export class PointCloudScene {
       } else if (distance <= LOAD_WITHIN && !slot.failed) {
         const resolution = chooseResolution(slot.card.sprite!, {
           density: this.settings.pointDensity,
-          viewportWidth: window.innerWidth,
           maxTextureSize: renderer.maxTextureSize,
         });
-        if (resolution && resolution !== slot.resolution) void this.load(slot, resolution, renderer);
+        if (!resolution) return;
+        const stride = pointStride(resolution, this.settings.pointDensity);
+        if (loadKey(resolution, stride) !== slot.loaded) void this.load(slot, resolution, stride, renderer);
       }
     });
   }
 
   /** A cloud already there stays until its replacement is ready. */
-  private async load(slot: CloudSlot, resolution: SpriteResolution, renderer: SharedRenderer): Promise<void> {
+  private async load(slot: CloudSlot, resolution: SpriteResolution, stride: number, renderer: SharedRenderer): Promise<void> {
     slot.request?.abort();
     const request = new AbortController();
     slot.request = request;
-    slot.resolution = resolution;
+    slot.loaded = loadKey(resolution, stride);
     try {
-      const atlas = await loadAtlas(slot.card.sprite!, resolution, request.signal);
-      slot.card.thumbnail.attachCloud(new PointCloud(atlas, this.settings.pointDensity), renderer);
+      const atlas = await this.atlases!.load(slot.card.sprite!, resolution, stride, request.signal);
+      const uploading = renderer.uploads.add(atlas, request.signal);
+      this.wake();
+      const texture = await uploading;
+      if (request.signal.aborted) {
+        texture.dispose();
+        return;
+      }
+      slot.card.thumbnail.attachCloud(new PointCloud(atlas, texture), renderer);
       slot.card.container.classList.add('pc-cloud-ready');
       this.layoutChanged = true;
       this.wake();
@@ -224,7 +238,7 @@ export class PointCloudScene {
   private unload(slot: CloudSlot): void {
     slot.request?.abort();
     slot.request = null;
-    slot.resolution = null;
+    slot.loaded = null;
     slot.card.thumbnail.detachCloud();
     slot.card.container.classList.remove('pc-cloud-ready');
   }
@@ -244,13 +258,32 @@ export class PointCloudScene {
     const deltaSeconds = Math.min((now - this.lastFrameTime) / 1000, MAX_FRAME_SECONDS);
     this.lastFrameTime = now;
     this.coast(deltaSeconds);
+    renderer.uploads.step();
 
     const tracking = now < this.trackLayoutUntil;
+    renderer.resize(this.settings.maxPixelRatio);
+    renderer.place(this.projects.isMoving);
     if (tracking || this.layoutChanged) this.measureCards();
 
     const drew = this.draw(renderer, now / 1000, deltaSeconds);
     // Nothing on screen: this frame cleared the canvas, and the next waits for something to change.
-    if (drew || tracking) this.frameRequest = requestAnimationFrame(() => this.onFrame());
+    this.drawMs = performance.now() - now;
+    if (drew || tracking || renderer.uploads.size > 0) this.frameRequest = requestAnimationFrame(() => this.onFrame());
+  }
+
+  /** For the `?stats=1` readout. */
+  status(): { clouds: number; loaded: number; points: number; uploading: number; canvas: string; drawMs: number } {
+    const thumbnails = this.slots.map(({ card }) => card.thumbnail);
+    const drawn = thumbnails.filter((thumbnail) => thumbnail.isDrawn);
+    const { renderer } = this;
+    return {
+      clouds: drawn.length,
+      loaded: thumbnails.filter((thumbnail) => thumbnail.hasCloud).length,
+      points: drawn.reduce((sum, thumbnail) => sum + thumbnail.pointCount, 0),
+      uploading: renderer?.uploads.size ?? 0,
+      canvas: renderer ? `${renderer.width}x${renderer.height} @${renderer.pixelRatio}` : 'none',
+      drawMs: this.drawMs,
+    };
   }
 
   private coast(deltaSeconds: number): void {
@@ -264,14 +297,13 @@ export class PointCloudScene {
     this.slots.forEach(({ card: { thumbnail, container } }) => {
       const rect = thumbnail.canDraw ? container.getBoundingClientRect() : null;
       const onScreen = rect !== null && rect.height > 0
-        && rect.bottom > -DRAW_MARGIN_PX && rect.top < window.innerHeight + DRAW_MARGIN_PX
-        && rect.right > -DRAW_MARGIN_PX && rect.left < window.innerWidth + DRAW_MARGIN_PX;
+        && rect.bottom > -CANVAS_OVERSCAN_PX && rect.top < window.innerHeight + CANVAS_OVERSCAN_PX
+        && rect.right > -SIDE_MARGIN_PX && rect.left < window.innerWidth + SIDE_MARGIN_PX;
       thumbnail.rect = onScreen ? rect : null;
     });
   }
 
   private draw(renderer: SharedRenderer, time: number, deltaSeconds: number): boolean {
-    renderer.resize();
     const frame = {
       progress: this.progress,
       time,

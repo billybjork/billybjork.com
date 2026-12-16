@@ -1,7 +1,6 @@
 /** One vertex per point. Both passes run it, and must place every point identically. */
 export const vertexShader = /* glsl */ `
-uniform sampler2D depthAtlas;
-uniform sampler2D rgbAtlas;
+uniform sampler2D atlas; // colour, with depth in alpha
 uniform float frameIndex;
 uniform vec2 atlasSize;
 uniform vec2 frameSize;
@@ -10,6 +9,7 @@ uniform vec2 planeSize;
 uniform float columns;
 uniform float depthAmount;
 uniform float pointSize;
+uniform float blendDepth;
 uniform float sizeAttenuation;
 uniform float edgeScatter;
 uniform float edgeThreshold;
@@ -49,8 +49,7 @@ vec2 getAtlasUV(vec2 localUV, float frame) {
 }
 
 float sampleDepth(vec2 localUV) {
-    vec2 depthUV = getAtlasUV(localUV, frameIndex);
-    return texture2D(depthAtlas, depthUV).r;
+    return texture2D(atlas, getAtlasUV(localUV, frameIndex)).a;
 }
 
 #ifndef DEPTH_PREPASS
@@ -71,15 +70,16 @@ vec3 viridis(float t) {
     return mix(VIRIDIS[index], VIRIDIS[index + 1], position - float(index));
 }
 
-vec3 pointColor(vec2 localUV, float depth, vec2 gradient) {
+vec3 pointColor(vec3 color, float depth, vec2 gradient) {
     if (colorMode == 1) return viridis(depth);
     if (colorMode == 2) return normalize(vec3(-gradient * 10.0, 1.0)) * 0.5 + 0.5;
-    return texture2D(rgbAtlas, getAtlasUV(localUV, frameIndex)).rgb;
+    return color;
 }
 #endif
 
 void main() {
-    float depth = sampleDepth(pixelUV);
+    vec4 texel = texture2D(atlas, getAtlasUV(pixelUV, frameIndex));
+    float depth = texel.a;
 
     float depthL = sampleDepth(pixelUV + vec2(-gradientStep.x, 0.0));
     float depthR = sampleDepth(pixelUV + vec2(gradientStep.x, 0.0));
@@ -92,7 +92,7 @@ void main() {
 
     float edgeFactor = smoothstep(edgeThreshold * 0.5, edgeThreshold, gradMag);
 #ifndef DEPTH_PREPASS
-    vColor = pointColor(pixelUV, depth, vec2(gradX, gradY));
+    vColor = pointColor(texel.rgb, depth, vec2(gradX, gradY));
 #endif
 
     vec3 pos;
@@ -133,6 +133,14 @@ void main() {
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
+
+#ifdef DEPTH_PREPASS
+    if (blendDepth > 0.0) {
+        // Hide only what is further behind than this: the colour pass then blends neighbours on one surface.
+        vec4 behind = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - blendDepth, 1.0);
+        gl_Position.z = behind.z / behind.w * gl_Position.w;
+    }
+#endif
 
     gl_PointSize = pointSize * sizeAttenuation / -mvPosition.z;
 }
