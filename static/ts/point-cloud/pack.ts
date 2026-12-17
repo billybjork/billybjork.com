@@ -40,6 +40,12 @@ export function packedLayout(sheet: SheetLayout, stride: number): SheetLayout {
 export function packAtlas(color: Uint8ClampedArray, depth: Uint8ClampedArray, sheet: SheetLayout, stride: number): Uint8Array {
   const packed = packedLayout(sheet, stride);
   const out = new Uint8Array(packed.sheetWidth * packed.sheetHeight * 4);
+  // One point per texel needs no neighbourhood search or averaging.
+  if (stride === 1) {
+    out.set(color);
+    for (let i = 0; i < out.length; i += 4) out[i + 3] = depth[i]!;
+    return out;
+  }
   for (let y = 0; y < packed.sheetHeight; y += 1) {
     const top = Math.floor(y / packed.frameHeight) * sheet.frameHeight + (y % packed.frameHeight) * stride;
     const rows = Math.min(stride, sheet.frameHeight - (y % packed.frameHeight) * stride);
