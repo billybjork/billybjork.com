@@ -5,19 +5,24 @@ import { scrollToHashTarget } from '../project/hash-scroll';
 import type { Card } from './card';
 import { DetailLoader } from './detail-loader';
 import { ContainerFlight } from './flight';
-import { isTouchDevice, keepInPlace, scrollToTopOf, settleAtTop, shiftWith, stopShift } from './layout';
-import { nextFrame, tween, waitFor } from './tween';
+import { jumpTo, pinOnScreen } from './layout';
+import type { Rect } from './thumbnail';
+import { waitFor } from './tween';
 import { projectSlugFromSceneUrl, sceneUrl, writeSceneUrl } from './url';
 
-const HERO_OPEN_MS = 640;
-const PLAIN_OPEN_MS = 320;
-const CLOSE_MS = 420;
+const OPEN_MS = 640;
+const CLOSE_MS = 480;
 const SCATTER_MS = 620;
 const GATHER_MS = 540;
-const HERO_CROSSFADE_MS = 180;
-/** Lets the fade or flight get under way before the list collapses, so they read as one motion. */
-const HERO_COMPACT_DELAY_MS = 220;
-const PLAIN_COMPACT_DELAY_MS = 170;
+/** The video comes in over the cloud once the cloud is nearly its shape, and the two arrive as one. */
+const VIDEO_IN_AFTER_MS = 340;
+const VIDEO_IN_MS = 280;
+const VIDEO_OUT_MS = 240;
+/** Reading down a long project leaves its player far above the screen. The flight home starts no further off than this. */
+const FARTHEST_START_VIEWPORTS = 0.5;
+
+const ASPECT_ROUNDING = 0.01;
+const FIRST_PAINT_TIMEOUT_MS = 200;
 
 /** How the other clouds leave while one project opens: blown apart, backward and away. */
 const SCATTERED = { coherence: -0.4, scatterBackBias: 0.75, zPush: -18, scatterDepthBoost: 0.65, opacity: 0 } as const;
@@ -27,6 +32,8 @@ export interface SceneLink {
   reducedMotion(): boolean;
   /** Card boxes are changing for reasons the observers won't report; measure every frame for a while. */
   trackLayout(durationMs: number): void;
+  /** The layout has just changed under the cards: draw them where they are now, before the browser paints. */
+  redraw(): void;
   /** A project opened or closed, so which clouds are worth keeping loaded may have changed. */
   onSettled(): void;
 }
@@ -49,6 +56,10 @@ export class ProjectTransitions implements HomepageRuntimeApi {
   /** The project that is open, opening, or not yet fully closed. */
   private active: Card | null = null;
   private running: Promise<void> | null = null;
+  private moving = false;
+  /** Where the open card was on screen before it opened, to close back to. Null if it opened by its URL. */
+  private homeTop: number | null = null;
+  private unpin = (): void => {};
   private renamedSlug: string | null = null;
   private transition = new AbortController();
   private readonly listeners = new AbortController();
@@ -70,7 +81,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     ['pointerover', 'pointerdown', 'focusin'].forEach((type) => {
       document.addEventListener(type, (event) => this.onIntent(event), { capture: true, passive: true, signal });
     });
-    window.addEventListener('popstate', () => void this.onPopState(), { signal });
+    window.addEventListener('popstate', (event) => void this.onPopState(event), { signal });
 
     const initial = this.cardInUrl();
     if (initial) {
@@ -85,9 +96,9 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     this.transition.abort();
   }
 
-  /** Mid-transition: script is moving cards and scroll together. */
+  /** Cards are crossing the screen on their own, whatever the page does. */
   get isMoving(): boolean {
-    return this.running !== null;
+    return this.moving;
   }
 
   get isDetailOpen(): boolean {
@@ -152,8 +163,12 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     return (slug && this.cards.get(slug)) || null;
   }
 
-  /** The URL has already moved, so it wins: whatever is running is cut short and the page jumps to match. */
-  private async onPopState(): Promise<void> {
+  /**
+   * The URL has already moved, so it wins: whatever is running is cut short and
+   * the page jumps to match. Otherwise it moves as it would for a click, unless
+   * the browser has shown a transition of its own, as a swipe back does.
+   */
+  private async onPopState(event: PopStateEvent): Promise<void> {
     // The editor holds this page, and closing the project would wipe it. Leaving goes through Save or Discard.
     if (isEditingActive()) {
       const editing = this.renamedSlug ?? this.active?.slug;
@@ -170,7 +185,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       this.transition.abort();
       await this.running;
       // Another navigation got here first and started its own.
-      if (this.running) return this.onPopState();
+      if (this.running) return this.onPopState(event);
     }
 
     const target = this.cardInUrl();
@@ -178,9 +193,11 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       if (target) scrollToHashTarget();
       return;
     }
+    const { hasUAVisualTransition } = event as PopStateEvent & { hasUAVisualTransition?: boolean };
+    const instant = interrupted || hasUAVisualTransition !== false;
     this.run(async () => {
-      if (this.active) await this.close(this.active, { history: 'none', instant: true });
-      if (target) await this.open(target, { history: 'none', instant: true });
+      if (this.active) await this.close(this.active, { history: 'none', instant });
+      if (target) await this.open(target, { history: 'none', instant });
     });
   }
 
@@ -206,149 +223,214 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     const signal = this.begin();
     const instant = options.instant || this.link.reducedMotion();
     this.active = card;
-
-    card.item.classList.add('pc-open');
-    card.closeButton.disabled = true;
+    const from = card.container.getBoundingClientRect();
+    const seen = from.height > 0 && from.bottom > 0 && from.top < window.innerHeight;
+    this.homeTop = seen && !this.listScene.classList.contains('pc-opening') ? from.top : null;
     card.thumbnail.freezeFrame();
-    card.thumbnail.setMotionFrozen(true);
 
-    let html: string;
+    const loading = this.details.load(card.slug);
     try {
-      html = await this.details.load(card.slug);
+      // With nothing to watch in the meantime, the list stays until there is a project to show.
+      if (instant) await loading;
+      if (signal.aborted) return;
+      this.showProject(card, instant ? null : from);
+      const mounting = loading.then((html) => (signal.aborted ? null : this.mountDetails(card, html)));
+
+      if (instant) {
+        card.thumbnail.release();
+        void this.revealVideo(card, mounting, Promise.resolve(), true, signal);
+        await mounting;
+      } else {
+        this.scatterOthers(card, signal);
+        const driving = { durationMs: OPEN_MS, signal, easing: 'inOut' } as const;
+        const flying = this.flight.fly(card.container, card.heroSlot, from, { durationMs: OPEN_MS, signal, easing: 'glide' });
+        if (card.hlsUrl) {
+          void card.thumbnail.drive('picture', 1, driving);
+          void card.thumbnail.drive('coherence', 1, driving);
+          void card.thumbnail.drive('motion', 0, { ...driving, easing: 'glide' });
+        } else {
+          // It stays a cloud, so it goes straight to how it will sit there.
+          void card.thumbnail.drive('coherence', this.restingCoherence(card), driving);
+        }
+        const playing = this.revealVideo(card, mounting, flying, false, signal);
+        await Promise.all([mounting, flying]);
+        if (signal.aborted) return;
+        this.land(card);
+        // It stays a still picture while a video is on its way.
+        void playing.then((shown) => {
+          if (!shown && !signal.aborted) card.thumbnail.release();
+        });
+      }
     } catch (error) {
       if (signal.aborted) return;
       console.error(`Failed to load ${card.slug}:`, error);
-      this.reset(card);
-      this.leaveDetailMode();
+      await this.close(card, { history: 'none', instant });
       return;
     }
     if (signal.aborted) return;
 
-    const hero = this.mountDetails(card, html);
-    card.item.classList.toggle('pc-has-hero-video', hero !== null);
-
-    // The other cards fade by CSS transition, which needs a frame painted before it starts.
-    if (!instant) await nextFrame();
-    if (signal.aborted) return;
-
-    this.enterDetailMode(card, instant, signal);
-    if (instant) {
-      await this.setCompact(card, true, signal);
-      if (signal.aborted) return;
-      await settleAtTop(card.item, signal);
-      if (signal.aborted) return;
-      if (hero) {
-        card.item.classList.add('pc-hero-expanded');
-        this.showHeroSlot(card, 'poster');
-        card.container.classList.add('thumb-hidden');
-        card.thumbnail.setSuppressed(true);
-        void this.prepareHero(card, hero, signal).then((ready) => {
-          if (ready && !signal.aborted) this.showHeroSlot(card, 'video');
-        });
-      }
-      card.thumbnail.release();
-    } else if (hero) {
-      await this.openIntoHero(card, hero, signal);
-    } else {
-      await Promise.all([
-        card.thumbnail.drive('coherence', 1, { durationMs: PLAIN_OPEN_MS, signal, easing: 'inOut' }),
-        this.scrollAndCompact(card, PLAIN_OPEN_MS, PLAIN_COMPACT_DELAY_MS, signal),
-      ]);
-      if (signal.aborted) return;
-      await settleAtTop(card.item, signal);
-      card.thumbnail.release();
-    }
-    if (signal.aborted) return;
-
+    document.body.classList.remove('pc-moving');
     card.item.classList.add('pc-content-visible');
     card.closeButton.disabled = false;
     this.writeHistory(options.history, card.slug);
-    // Only after a click or key: on arrival by URL the browser would ring a button nobody reached for.
-    if (options.history === 'push') card.closeButton.focus({ preventScroll: true });
+    // Only after a click or key: on arrival by URL nobody has reached for a button.
+    if (options.history === 'push') focusQuietly(card.closeButton);
     scrollToHashTarget();
   }
 
-  private async openIntoHero(card: Card, hero: HTMLVideoElement, signal: AbortSignal): Promise<void> {
-    const start = card.container.getBoundingClientRect();
-    this.flight.lift(card.container, start);
-    const heroReady = this.prepareHero(card, hero, signal);
-    const moving = this.scrollAndCompact(card, HERO_OPEN_MS, HERO_COMPACT_DELAY_MS, signal);
-    shiftWith(card.main, HERO_OPEN_MS, () => card.item.classList.add('pc-hero-expanded'));
-
-    await Promise.all([
-      moving,
-      card.thumbnail.drive('coherence', 1, { durationMs: HERO_OPEN_MS, signal, easing: 'inOut' }),
-      this.flight.fly(card.container, start, () => card.heroSlot.getBoundingClientRect(), HERO_OPEN_MS, signal),
-    ]);
-    if (signal.aborted) return;
-    await settleAtTop(card.item, signal);
-
-    const ready = await heroReady;
-    if (signal.aborted) return;
-    if (ready) {
-      this.showHeroSlot(card, 'video');
-      await card.container.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: HERO_CROSSFADE_MS,
-        easing: 'cubic-bezier(0.2, 0, 0, 1)',
-        fill: 'forwards',
-      }).finished.catch(() => {});
-      if (signal.aborted) return;
-      card.container.classList.add('thumb-hidden');
-      card.thumbnail.setSuppressed(true);
-      this.flight.land(card.container);
-    } else {
-      shiftWith(card.main, 280, () => card.item.classList.remove('pc-hero-expanded'));
-      this.flight.land(card.container);
-      card.thumbnail.release();
+  /**
+   * The whole change of layout, list to project, between two paints. What was on
+   * screen is held where it was, so from here on things only move themselves.
+   */
+  private showProject(card: Card, from: Rect | null): void {
+    this.unpin();
+    if (from) {
+      const others = [...this.cards.values()].filter((other) => other !== card).map((other) => other.item);
+      this.unpin = pinOnScreen([...others, ...document.querySelectorAll<HTMLElement>('#main-header, body > footer')]);
     }
+    card.closeButton.disabled = true;
+    card.item.classList.add('pc-open');
+    card.item.classList.toggle('pc-has-hero-video', card.hlsUrl !== '');
+    card.item.classList.toggle('pc-hero-expanded', card.hlsUrl !== '');
+    this.listScene.classList.add('pc-single-project-mode', 'pc-single-project-compact');
+    this.listScene.classList.remove('pc-opening');
+    document.body.classList.add('pc-detail-mode', 'pc-header-collapsed', 'pc-moving');
+    if (from) this.lift(card, from);
+    this.moving = from !== null;
+    // This page puts the list back where it was; the browser doing it too would be a second jump.
+    window.history.scrollRestoration = 'manual';
+    jumpTo(0);
+    this.link.trackLayout(OPEN_MS);
+    this.link.redraw();
+  }
+
+  private lift(card: Card, from: Rect): void {
+    this.flight.lift(card.container, from);
+    card.thumbnail.setInFront(true);
+  }
+
+  /** The cloud is where the page has it, and scrolls with it again. */
+  private land(card: Card): void {
+    this.unpin();
+    this.flight.land(card.container);
+    card.thumbnail.setInFront(false);
+    this.moving = false;
+    this.link.redraw();
+  }
+
+  /** Brings the video in over the cloud. Resolves false if there is none to show. */
+  private async revealVideo(
+    card: Card,
+    mounting: Promise<HTMLVideoElement | null>,
+    flying: Promise<void>,
+    instant: boolean,
+    signal: AbortSignal
+  ): Promise<boolean> {
+    const shapeTaken = instant ? Promise.resolve() : waitFor(VIDEO_IN_AFTER_MS, signal);
+    const video = await mounting.catch(() => null);
+    if (signal.aborted) return false;
+    if (video && instant) {
+      this.showHeroSlot(card, 'poster');
+      this.hideCloud(card);
+    }
+    const ready = video !== null && await this.prepareHero(card, video, signal);
+    await shapeTaken;
+    if (signal.aborted) return false;
+    if (!ready) {
+      await flying;
+      return false;
+    }
+
+    await startPlayback(video);
+    if (signal.aborted) return false;
+    this.showHeroSlot(card, 'video');
+    showControlsOnReach(video, signal);
+    if (!instant) {
+      await fade(card.heroSlot, 0, 1, VIDEO_IN_MS);
+      if (signal.aborted) return false;
+      await flying;
+      if (signal.aborted) return false;
+    }
+    this.hideCloud(card);
+    return true;
+  }
+
+  private hideCloud(card: Card): void {
+    card.container.classList.add('thumb-hidden');
+    card.thumbnail.setSuppressed(true);
   }
 
   private async close(card: Card, options: TransitionOptions): Promise<void> {
     const signal = this.begin();
-    card.closeButton.disabled = true;
+    const instant = options.instant || this.link.reducedMotion();
+    const playing = card.heroSlot.classList.contains('slot-visible');
+    const start = card.stage.getBoundingClientRect();
+    const farthest = FARTHEST_START_VIEWPORTS * window.innerHeight;
+    const from = { left: start.left, top: Math.max(start.top, -start.height - farthest), width: start.width, height: start.height };
 
-    if (options.instant || this.link.reducedMotion()) {
-      await this.setCompact(card, false, signal);
+    this.showList(card, instant ? null : from, playing);
+    if (!instant) {
+      card.heroSlot.querySelector('video')?.pause();
+      void this.gatherOthers(card, signal);
+      const driving = { durationMs: CLOSE_MS, signal, easing: 'glide' } as const;
+      await Promise.all([
+        this.flight.fly(card.container, card.heroSlot, from, driving),
+        playing && fade(card.heroSlot, Number(getComputedStyle(card.heroSlot).opacity), 0, VIDEO_OUT_MS),
+        card.thumbnail.drive('picture', 0, driving),
+        card.thumbnail.drive('coherence', this.restingCoherence(card), driving),
+        card.thumbnail.drive('motion', 1, driving),
+      ]);
       if (signal.aborted) return;
-      this.cards.forEach((other) => this.reset(other));
-      this.leaveDetailMode();
-      if (options.history === 'push') card.link.focus({ preventScroll: true });
-      this.writeHistory(options.history, null);
-      return;
     }
 
-    const heroRect = (card.item.classList.contains('pc-has-hero-video') ? card.heroSlot : card.container).getBoundingClientRect();
-    this.pinCloseButton(card);
-    card.item.classList.add('pc-closing');
-    card.thumbnail.setSuppressed(false);
-    card.thumbnail.hold('coherence', 1);
-    card.thumbnail.freezeFrame();
-    card.container.classList.remove('thumb-hidden');
-    this.link.trackLayout(CLOSE_MS + 400);
-    await this.waitUntilDrawn(card, signal);
-    if (signal.aborted) return;
-
-    this.showHeroSlot(card, 'hidden');
-    card.thumbnail.setMotionFrozen(false);
-    shiftWith(card.main, CLOSE_MS, () => card.item.classList.remove('pc-hero-expanded'));
-    this.flight.lift(card.container, heroRect);
-    await this.setCompact(card, false, signal);
-    if (signal.aborted) return;
-    card.item.classList.remove('pc-content-visible');
-
-    const coherence = card.thumbnail.coherenceAt(this.flight.homeRect(card.container), this.link.settings().transitionCurve);
-    const driving = { durationMs: CLOSE_MS, signal };
-    await Promise.all([
-      this.flight.fly(card.container, heroRect, () => this.flight.homeRect(card.container), CLOSE_MS, signal),
-      card.thumbnail.drive('coherence', coherence, driving),
-    ]);
-    if (signal.aborted) return;
-
-    this.reset(card);
-    this.leaveDetailMode();
-    if (options.history === 'push') card.link.focus({ preventScroll: true });
-    void this.gatherOthers(card, signal);
+    this.active = null;
+    if (instant) {
+      this.cards.forEach((other) => this.reset(other));
+    } else {
+      this.reset(card);
+    }
+    this.moving = false;
+    document.body.classList.remove('pc-moving');
+    this.link.redraw();
+    if (options.history === 'push') focusQuietly(card.link);
     this.writeHistory(options.history, null);
+    window.history.scrollRestoration = 'auto';
+  }
+
+  /** The way back, between two paints: the list as it was when the project opened, with the project still over it. */
+  private showList(card: Card, from: Rect | null, playing: boolean): void {
+    this.unpin();
+    if (from) {
+      this.unpin = pinOnScreen([card.main, card.toolbar, ...document.querySelectorAll<HTMLElement>('body > footer')]);
+    }
+    card.closeButton.disabled = true;
+    card.item.classList.add('pc-closing');
+    card.item.classList.remove('pc-content-visible', 'pc-hero-expanded');
+    if (!from) card.item.classList.remove('pc-open');
+    this.listScene.classList.remove('pc-single-project-compact', 'pc-opening');
+    document.body.classList.remove('pc-detail-mode', 'pc-header-collapsed');
+    document.body.classList.toggle('pc-moving', from !== null);
+
+    if (from) {
+      card.container.classList.remove('thumb-hidden');
+      card.thumbnail.setSuppressed(false);
+      card.thumbnail.freezeFrame();
+      // Behind the video it has to match the video. Otherwise it leaves from however it is.
+      if (playing) {
+        card.thumbnail.hold('coherence', 1);
+        card.thumbnail.hold('picture', 1);
+        card.thumbnail.hold('motion', 0);
+      }
+      this.holdOthersScattered(card);
+      this.lift(card, from);
+    }
+    this.moving = from !== null;
+    const home = this.flight.homeRect(card.container);
+    jumpTo(window.scrollY + home.top - (this.homeTop ?? (window.innerHeight - home.height) / 2));
+    // The other cards have been laid out, still unseen, so now they can fade in.
+    this.listScene.classList.remove('pc-single-project-mode');
+    this.link.trackLayout(CLOSE_MS);
+    this.link.redraw();
   }
 
   private writeHistory(mode: TransitionOptions['history'], slug: string | null): void {
@@ -360,19 +442,26 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     fragment.innerHTML = html;
     const heroContainer = fragment.querySelector('.video-container');
     const content = fragment.querySelector('.project-content');
+    const video = fragment.querySelector<HTMLVideoElement>('.video-container video');
+    // They would darken the video as it comes in, and cost a few frames to build: see `showControlsOnReach`.
+    if (video) video.controls = false;
     card.heroSlot.replaceChildren(...(heroContainer ? [heroContainer] : []));
     card.details.replaceChildren(...(content ? [content] : []));
     card.details.hidden = !content;
     hydrateProjectDetail(card.item);
-    return card.heroSlot.querySelector('video');
+    return video;
   }
 
   private async prepareHero(card: Card, video: HTMLVideoElement, signal: AbortSignal): Promise<boolean> {
     video.muted = true;
-    video.autoplay = true;
     const ready = await prepareHeroVideo(video, signal);
     if (ready && !signal.aborted && video.videoWidth > 0 && video.videoHeight > 0) {
-      card.item.style.setProperty('--pc-stage-aspect-ratio', String(video.videoWidth / video.videoHeight));
+      const actual = video.videoWidth / video.videoHeight;
+      const expected = Number(card.item.dataset.stageAspectRatio);
+      // Encoders round to even pixels, which is no reason to reshape the stage under a moving cloud.
+      if (!(Math.abs(actual / expected - 1) < ASPECT_ROUNDING)) {
+        card.item.style.setProperty('--pc-stage-aspect-ratio', String(actual));
+      }
     }
     return ready;
   }
@@ -383,15 +472,9 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     card.heroSlot.setAttribute('aria-hidden', state === 'hidden' ? 'true' : 'false');
   }
 
-  private enterDetailMode(card: Card, instant: boolean, signal: AbortSignal): void {
-    this.listScene.classList.add('pc-single-project-mode');
-    this.listScene.classList.remove('pc-opening');
-    document.body.classList.add('pc-detail-mode');
-
-    const driving = { durationMs: instant ? 0 : SCATTER_MS, signal };
-    this.cards.forEach((other) => {
-      const { thumbnail } = other;
-      if (other === card || !thumbnail.hasCloud) return;
+  private scatterOthers(card: Card, signal: AbortSignal): void {
+    const driving = { durationMs: SCATTER_MS, signal };
+    this.others(card).forEach(({ thumbnail }) => {
       void thumbnail.drive('coherence', SCATTERED.coherence, { ...driving, easing: 'inOut' });
       void thumbnail.drive('opacity', SCATTERED.opacity, { ...driving, easing: 'inOut' });
       void thumbnail.drive('scatterBackBias', SCATTERED.scatterBackBias, driving);
@@ -400,24 +483,32 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     });
   }
 
-  private leaveDetailMode(): void {
-    this.listScene.classList.remove('pc-single-project-mode', 'pc-single-project-compact', 'pc-opening');
-    document.body.classList.remove('pc-detail-mode', 'pc-header-collapsed');
-    this.active = null;
+  /** What a card's place in the viewport gives it once nothing drives it. */
+  private restingCoherence({ thumbnail, container }: Card): number {
+    return thumbnail.coherenceAt(this.flight.homeRect(container), this.link.settings().transitionCurve);
+  }
+
+  private others(card: Card): Card[] {
+    return [...this.cards.values()].filter((other) => other !== card && other.thumbnail.hasCloud);
+  }
+
+  private holdOthersScattered(card: Card): void {
+    this.others(card).forEach(({ thumbnail }) => {
+      (Object.keys(SCATTERED) as (keyof typeof SCATTERED)[]).forEach((channel) => {
+        thumbnail.hold(channel, SCATTERED[channel]);
+      });
+    });
   }
 
   /** The other clouds come back together, from wherever they were scattered to. */
   private async gatherOthers(card: Card, signal: AbortSignal): Promise<void> {
-    const others = [...this.cards.values()].filter((other) => other !== card && other.thumbnail.hasCloud);
+    const others = this.others(card);
     const driving = { durationMs: GATHER_MS, signal, easing: 'inOut' } as const;
     this.link.trackLayout(GATHER_MS + 200);
-    await Promise.all(others.flatMap(({ thumbnail, container }) => {
-      (Object.keys(SCATTERED) as (keyof typeof SCATTERED)[]).forEach((channel) => {
-        thumbnail.hold(channel, SCATTERED[channel]);
-      });
-      const coherence = thumbnail.coherenceAt(container.getBoundingClientRect(), this.link.settings().transitionCurve);
+    await Promise.all(others.flatMap((other) => {
+      const { thumbnail } = other;
       return [
-        thumbnail.drive('coherence', coherence, driving),
+        thumbnail.drive('coherence', this.restingCoherence(other), driving),
         thumbnail.drive('opacity', 1, { ...driving, durationMs: 320 }),
         thumbnail.drive('scatterBackBias', 0, driving),
         thumbnail.drive('zPush', 0, driving),
@@ -427,30 +518,14 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     if (!signal.aborted) others.forEach((other) => other.thumbnail.release());
   }
 
-  private async scrollAndCompact(card: Card, durationMs: number, delayMs: number, signal: AbortSignal): Promise<void> {
-    const scrolling = scrollToTopOf(card.item, durationMs, signal);
-    // On touch, correcting the scroll while also animating it stutters, so collapse afterwards.
-    await (isTouchDevice() ? scrolling : waitFor(delayMs, signal));
-    if (!signal.aborted) await this.setCompact(card, true, signal);
-    await scrolling;
-  }
-
-  /** Takes the rest of the list, and the site header, out of the layout, or puts them back. */
-  private async setCompact(card: Card, compact: boolean, signal: AbortSignal): Promise<void> {
-    if (this.listScene.classList.contains('pc-single-project-compact') === compact) return;
-    await keepInPlace(card.item, () => {
-      this.listScene.classList.toggle('pc-single-project-compact', compact);
-      document.body.classList.toggle('pc-header-collapsed', compact);
-      // Closed from deep inside a long project, the card comes back into view instead of staying scrolled past.
-    }, signal, compact ? -Infinity : 0);
-    this.link.trackLayout(320);
-  }
-
   /** Returns a card to how the list shows it, whatever a transition had done to it. */
   private reset(card: Card): void {
     cleanupProjectDetail(card.item);
+    this.unpin();
+    card.heroSlot.getAnimations?.().forEach((animation) => animation.cancel());
     this.flight.land(card.container);
-    stopShift(card.main);
+    card.thumbnail.setInFront(false);
+    card.heroSlot.style.removeProperty('transform');
     this.showHeroSlot(card, 'hidden');
     card.heroSlot.replaceChildren();
     card.details.replaceChildren();
@@ -459,25 +534,51 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     card.item.classList.remove('pc-open', 'pc-content-visible', 'pc-has-hero-video', 'pc-hero-expanded', 'pc-closing');
     card.item.style.setProperty('--pc-stage-aspect-ratio', card.item.dataset.stageAspectRatio ?? '');
     card.closeButton.disabled = false;
-    card.closeButton.classList.remove('pc-close-pinned');
-    card.closeButton.removeAttribute('style');
     card.thumbnail.setSuppressed(false);
     card.thumbnail.release();
   }
+}
 
-  /** The list reappears around the button while it fades; it should not be carried along. */
-  private pinCloseButton({ closeButton }: Card): void {
-    const { left, top, width, height } = closeButton.getBoundingClientRect();
-    if (!width || !height) return;
-    closeButton.classList.add('pc-close-pinned');
-    Object.assign(closeButton.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
-  }
+/** The player's controls, from the first sign of anyone wanting them, or at once if the video did not start. */
+function showControlsOnReach(video: HTMLVideoElement, signal: AbortSignal): void {
+  const reached = new AbortController();
+  const show = (): void => {
+    reached.abort();
+    video.controls = true;
+  };
+  if (video.paused) return show();
+  signal.addEventListener('abort', () => reached.abort(), { once: true });
+  const options = { signal: reached.signal, passive: true, capture: true };
+  video.addEventListener('pointermove', (event) => {
+    // Browsers also send one when the video arrives under a pointer at rest.
+    if (event.movementX !== 0 || event.movementY !== 0) show();
+  }, options);
+  ['pointerdown', 'focusin', 'pause'].forEach((type) => video.addEventListener(type, show, options));
+  document.addEventListener('keydown', show, options);
+}
 
-  /** The cloud has to be on screen before the hero in front of it goes. */
-  private async waitUntilDrawn({ thumbnail }: Card, signal: AbortSignal): Promise<void> {
-    for (let frame = 0; frame < 6 && thumbnail.hasCloud && !thumbnail.isDrawn && !signal.aborted; frame += 1) {
-      await nextFrame();
-    }
-    await tween(() => {}, { durationMs: 60, signal });
+/** Moves focus for the keyboard and screen readers, without a ring for someone who did not ask where it went. */
+function focusQuietly(element: HTMLElement): void {
+  element.classList.add('pc-quiet-focus');
+  element.addEventListener('blur', () => element.classList.remove('pc-quiet-focus'), { once: true });
+  element.focus({ preventScroll: true });
+}
+
+function fade(element: HTMLElement, from: number, to: number, durationMs: number): Promise<unknown> {
+  const animation = element.animate([{ opacity: from }, { opacity: to }], { duration: durationMs, easing: 'ease-in-out', fill: 'forwards' });
+  return animation.finished.catch(() => {});
+}
+
+/** Resolves with a frame on screen: the first a playing video paints, or the still one if it may not play. */
+async function startPlayback(video: HTMLVideoElement): Promise<void> {
+  const painted = new Promise<void>((resolve) => {
+    video.requestVideoFrameCallback?.(() => resolve());
+    window.setTimeout(resolve, FIRST_PAINT_TIMEOUT_MS);
+  });
+  try {
+    await video.play();
+    await painted;
+  } catch {
+    // Low Power Mode refuses even muted autoplay; the player's own button is there for that.
   }
 }

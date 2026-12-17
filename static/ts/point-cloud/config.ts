@@ -92,6 +92,10 @@ export const PLANE_HEIGHT = 45;
 export const POINT_SIZE_UNIT_PX = 3;
 /** The share of its card a cloud fills, leaving room for depth and scatter. */
 export const CLOUD_FILL_FACTOR = 0.96;
+/** Points this many times as wide as the gap to the next close up into a picture. */
+export const PICTURE_POINT_OVERLAP = 1.8;
+/** The hero slot's `border-radius`, which the cloud takes on as it becomes the player. */
+export const PLAYER_CORNER_RADIUS_PX = 8;
 /**
  * How far the canvas reaches past the viewport, above and below. The browser
  * scrolls ahead of the script, and this is how far ahead it can get before an

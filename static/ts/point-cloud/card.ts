@@ -11,6 +11,7 @@ export interface Card {
   heroSlot: HTMLElement;
   main: HTMLElement;
   details: HTMLElement;
+  toolbar: HTMLElement;
   closeButton: HTMLButtonElement;
   link: HTMLAnchorElement;
   hlsUrl: string;
@@ -27,9 +28,10 @@ function readCard(item: HTMLElement): Card | null {
   const heroSlot = find('.pc-hero-slot');
   const main = find('.pc-project-main');
   const details = find('.pc-project-details');
+  const toolbar = find('.pc-stage-toolbar');
   const closeButton = find<HTMLButtonElement>('.pc-close-project');
   const link = find<HTMLAnchorElement>('.pc-card-link');
-  if (!slug || !container || !stage || !heroSlot || !main || !details || !closeButton || !link) return null;
+  if (!slug || !container || !stage || !heroSlot || !main || !details || !toolbar || !closeButton || !link) return null;
 
   return {
     slug,
@@ -39,6 +41,7 @@ function readCard(item: HTMLElement): Card | null {
     heroSlot,
     main,
     details,
+    toolbar,
     closeButton,
     link,
     hlsUrl: item.dataset.hlsUrl ?? '',

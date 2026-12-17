@@ -21,6 +21,8 @@ uniform float ambientWaveSpeed;
 uniform float ambientWaveDepthInfluence;
 uniform float ambientWaveLateral;
 uniform float time;
+uniform float cornerRadius;
+uniform bool inFront;
 uniform int colorMode; // 0 = original, 1 = depth, 2 = surface direction
 
 attribute vec2 pixelUV;
@@ -142,7 +144,15 @@ void main() {
     }
 #endif
 
+    // The nearer half of the depth range, which no cloud at rest comes into.
+    if (inFront) gl_Position.z = (gl_Position.z - gl_Position.w) * 0.5;
+
     gl_PointSize = pointSize * sizeAttenuation / -mvPosition.z;
+
+    if (cornerRadius > 0.0) {
+        vec2 pastCorner = max(abs(pixelUV - 0.5) * planeSize - (planeSize * 0.5 - cornerRadius), 0.0);
+        if (length(pastCorner) > cornerRadius) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    }
 }
 `;
 

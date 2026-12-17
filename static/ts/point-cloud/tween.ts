@@ -1,14 +1,44 @@
-export type Easing = 'out' | 'inOut';
+export type Easing = 'out' | 'inOut' | 'glide';
 
 const EASINGS: Record<Easing, (t: number) => number> = {
   out: (t) => 1 - Math.pow(1 - t, 3),
   inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  /** Leaves softly and quickly, and settles slowly. */
+  glide: (t) => 1 - Math.pow(1 - Math.pow(t, 1.4), 3),
 };
 
 interface TweenOptions {
   durationMs: number;
   signal: AbortSignal;
   easing?: Easing;
+}
+
+/** A frame later than this makes motion wait for it: a pause of a few frames shows far less than a jump. */
+const MAX_STEP_MS = 34;
+
+const running = new Set<() => void>();
+let requested = false;
+let lastStep = -1;
+
+function requestStep(): void {
+  if (requested) return;
+  requested = true;
+  requestAnimationFrame((now) => {
+    requested = false;
+    stepTweens(now);
+  });
+}
+
+/**
+ * Moves every tween on, once per frame: whoever draws calls this first with the
+ * frame's timestamp, so that what it draws is where everything is in this frame.
+ */
+export function stepTweens(now: number): void {
+  if (now !== lastStep) {
+    lastStep = now;
+    [...running].forEach((step) => step());
+  }
+  if (running.size > 0) requestStep();
 }
 
 /** Calls `apply` with eased progress every frame, ending on exactly 1. Resolves when done, or early on abort. */
@@ -20,30 +50,31 @@ export function tween(apply: (progress: number) => void, { durationMs, signal, e
   }
 
   return new Promise((resolve) => {
-    const start = performance.now();
+    let elapsed = 0;
+    let last = performance.now();
+    const finish = (): void => {
+      running.delete(step);
+      resolve();
+    };
     const step = (): void => {
       if (signal.aborted) {
-        resolve();
+        finish();
         return;
       }
-      const t = Math.min(1, (performance.now() - start) / durationMs);
+      const now = performance.now();
+      elapsed += Math.min(now - last, MAX_STEP_MS);
+      last = now;
+      const t = Math.min(1, elapsed / durationMs);
       apply(t < 1 ? EASINGS[easing](t) : 1);
-      if (t < 1) {
-        requestAnimationFrame(step);
-      } else {
-        resolve();
-      }
+      if (t >= 1) finish();
     };
-    requestAnimationFrame(step);
+    running.add(step);
+    requestStep();
   });
 }
 
 export function waitFor(durationMs: number, signal: AbortSignal): Promise<void> {
   return tween(() => {}, { durationMs, signal });
-}
-
-export function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 export function lerp(from: number, to: number, t: number): number {

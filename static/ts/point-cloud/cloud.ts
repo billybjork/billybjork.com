@@ -13,6 +13,7 @@ import type { AtlasPixels } from './atlas';
 import { CAMERA_Z, PLANE_HEIGHT, POINT_SIZE_UNIT_PX, type Settings } from './config';
 import { depthPrepassFragmentShader, fragmentShader, vertexShader } from './shaders';
 import { gradientStep } from './sprites';
+import { lerp } from './tween';
 
 /** Makes up for the darkening of soft points drawn over a strict depth pass. */
 const COLOR_GAIN = 1.18;
@@ -84,6 +85,10 @@ export interface CloudFrame {
   opacity: number;
   time: number;
   colorMode: number;
+  /** 0 is a cloud, 1 a flat picture in its true colours. */
+  picture: number;
+  /** In plane units. */
+  cornerRadius: number;
 }
 
 type CloudUniforms = ReturnType<typeof createUniforms>;
@@ -110,6 +115,8 @@ function createUniforms({ sprite, layout }: AtlasPixels, texture: Texture, plane
     opacity: { value: 0 },
     time: { value: 0 },
     colorMode: { value: 0 },
+    cornerRadius: { value: 0 },
+    inFront: { value: false },
     pointSize: { value: 0 },
     blendDepth: { value: 0 },
     edgeThreshold: { value: 0 },
@@ -177,6 +184,11 @@ export class PointCloud {
     u.opacity.value = frame.opacity;
     u.time.value = frame.time;
     u.colorMode.value = frame.colorMode;
+    // The gaps between points are gone long before they are flat.
+    u.colorGain.value = lerp(COLOR_GAIN, 1, Math.min(1, frame.picture * 3));
+    // Points stop hiding their neighbours little by little, or the gaps would all close in one frame.
+    u.prepassRadius.value = PREPASS_RADIUS * (1 - frame.picture);
+    u.cornerRadius.value = frame.cornerRadius;
     u.pointSize.value = fit.size;
     u.blendDepth.value = fit.blendDepth;
     u.edgeThreshold.value = settings.edgeThreshold;
@@ -184,6 +196,14 @@ export class PointCloud {
     u.ambientWaveSpeed.value = settings.ambientWaveSpeed;
     u.ambientWaveDepthInfluence.value = settings.ambientWaveDepthInfluence;
     u.ambientWaveLateral.value = settings.ambientWaveLateral;
+  }
+
+  /** Draws over every other cloud, whatever their depths. */
+  setInFront(inFront: boolean): void {
+    this.uniforms.inFront.value = inFront;
+    this.object.children.forEach((points, pass) => {
+      points.renderOrder = pass + (inFront ? this.materials.length : 0);
+    });
   }
 
   dispose(): void {

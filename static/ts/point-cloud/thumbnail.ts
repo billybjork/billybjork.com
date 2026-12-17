@@ -1,6 +1,9 @@
 import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { PointCloud } from './cloud';
-import { CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, PLANE_HEIGHT, POINT_SIZE_UNIT_PX, type Settings } from './config';
+import {
+  CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, PICTURE_POINT_OVERLAP, PLANE_HEIGHT, PLAYER_CORNER_RADIUS_PX, POINT_SIZE_UNIT_PX,
+  type Settings,
+} from './config';
 import { clamp, ease, naturalCoherence, viewportPosition, wrapFrame } from './math';
 import { pixelsPerWorld, type SharedRenderer } from './renderer';
 import { lerp, tween, type Easing } from './tween';
@@ -9,7 +12,7 @@ import { lerp, tween, type Easing } from './tween';
  * What a project transition can take over. Left alone, coherence follows the
  * card's place in the viewport and the rest sit at `rest`.
  */
-export type Channel = 'coherence' | 'opacity' | 'scatterBackBias' | 'zPush' | 'scatterDepthBoost';
+export type Channel = 'coherence' | 'picture' | 'motion' | 'opacity' | 'scatterBackBias' | 'zPush' | 'scatterDepthBoost';
 
 interface ChannelSpec {
   rest: number;
@@ -22,6 +25,10 @@ interface ChannelSpec {
 const CHANNELS: Record<Channel, ChannelSpec> = {
   // Below 0 scatters beyond what the viewport's edge does.
   coherence: { rest: 0, min: -1, max: 1, rate: 0.1 },
+  // At 1 the cloud is the video player's still picture: flat, whole, edge to edge, with its corners.
+  picture: { rest: 0, min: 0, max: 1, rate: 0.1 },
+  // How much of the tilt and pan shows. At 0 the cloud faces straight on, as the player does.
+  motion: { rest: 1, min: 0, max: 1, rate: 0.1 },
   opacity: { rest: 1, min: 0, max: 1, rate: 0.15 },
   scatterBackBias: { rest: 0, min: 0, max: 1, rate: 0.14 },
   zPush: { rest: 0, min: -120, max: 40, rate: 0.16 },
@@ -31,7 +38,6 @@ const CHANNEL_NAMES = Object.keys(CHANNELS) as Channel[];
 
 const TILT_RATE = 0.12;
 const PAN_RATE = 0.15;
-const FROZEN_MOTION_RATE = 0.25;
 /** A cloud that has just loaded fades in as its poster fades out. */
 const REVEAL_RATE = 0.04;
 
@@ -64,17 +70,19 @@ export class Thumbnail {
   private readonly virtualCamera = new PerspectiveCamera(CAMERA_FOV, 1, 0.1, 2000);
   private readonly lookTarget = new Vector3();
   private readonly values: Record<Channel, number> = {
-    coherence: 0, opacity: 1, scatterBackBias: 0, zPush: 0, scatterDepthBoost: 0,
+    coherence: 0, picture: 0, motion: 1, opacity: 1, scatterBackBias: 0, zPush: 0, scatterDepthBoost: 0,
   };
   private readonly held = new Set<Channel>();
   private frameIndex = 0;
   private frozenFrame = false;
-  private motionFrozen = false;
+  /** Keeps a sprite that was held back from jumping to where the others have played to. */
+  private frameOffset = 0;
   private tilt = 0;
   private panX = 0;
   private panY = 0;
   private reveal = 0;
   private suppressed = false;
+  private inFront = false;
 
   constructor(readonly container: HTMLElement) {
     this.group.visible = false;
@@ -98,6 +106,7 @@ export class Thumbnail {
     this.detachCloud();
     this.cloud = cloud;
     this.reveal = 0;
+    cloud.setInFront(this.inFront);
     this.motion.add(cloud.object);
     renderer.scene.add(this.group);
   }
@@ -119,6 +128,12 @@ export class Thumbnail {
   setSuppressed(suppressed: boolean): void {
     this.suppressed = suppressed;
     if (suppressed) this.hide();
+  }
+
+  /** Crossing the screen, it passes over the cards in its way. */
+  setInFront(inFront: boolean): void {
+    this.inFront = inFront;
+    this.cloud?.setInFront(inFront);
   }
 
   hide(): void {
@@ -146,7 +161,6 @@ export class Thumbnail {
   release(): void {
     this.held.clear();
     this.frozenFrame = false;
-    this.motionFrozen = false;
   }
 
   coherenceAt(rect: Rect, transitionCurve: number): number {
@@ -156,15 +170,6 @@ export class Thumbnail {
   /** Holds the sprite on its current frame. */
   freezeFrame(): void {
     this.frozenFrame = true;
-  }
-
-  unfreezeFrame(): void {
-    this.frozenFrame = false;
-  }
-
-  /** Faces the cloud straight on, as the hero will be, ignoring scroll and pointer. */
-  setMotionFrozen(frozen: boolean): void {
-    this.motionFrozen = frozen;
   }
 
   update(frame: SceneFrame, rect: Rect, renderer: SharedRenderer): void {
@@ -185,33 +190,39 @@ export class Thumbnail {
     });
     this.reveal = approach(this.reveal, 1, REVEAL_RATE);
 
-    const frozen = this.motionFrozen;
-    this.tilt = approach(this.tilt, frozen ? 0 : (position - 0.5) * 2 * settings.tiltRange, frozen ? FROZEN_MOTION_RATE : TILT_RATE);
-    const panRate = frozen ? FROZEN_MOTION_RATE : PAN_RATE;
-    this.panX = approach(this.panX, frozen ? 0 : frame.pointerX * settings.mouseParallax, panRate);
-    this.panY = approach(this.panY, frozen ? 0 : -frame.pointerY * settings.mouseParallax * 0.6, panRate);
+    this.tilt = approach(this.tilt, (position - 0.5) * 2 * settings.tiltRange, TILT_RATE);
+    this.panX = approach(this.panX, frame.pointerX * settings.mouseParallax, PAN_RATE);
+    this.panY = approach(this.panY, -frame.pointerY * settings.mouseParallax * 0.6, PAN_RATE);
 
-    if (!this.frozenFrame) {
-      this.frameIndex = wrapFrame(frame.progress, cloud.frames);
+    if (this.frozenFrame) {
+      this.frameOffset = this.frameIndex - Math.floor(frame.progress);
+    } else {
+      this.frameIndex = wrapFrame(frame.progress + this.frameOffset, cloud.frames);
     }
 
-    this.placeOver(rect, cloud.planeWidth, renderer);
-    const { coherence } = this.values;
+    const { coherence, picture } = this.values;
+    // The outermost points are wider than their share of the picture, and must not show around the player.
+    const overhang = (PICTURE_POINT_OVERLAP - 1) * (rect.width / cloud.pointsAcross);
+    const width = lerp(rect.width * CLOUD_FILL_FACTOR, rect.width - overhang, picture);
+    const height = lerp(rect.height * CLOUD_FILL_FACTOR, rect.height - overhang, picture);
+    this.placeOver(rect, width, height, cloud.planeWidth, renderer);
     // Only scatter follows coherence below 0: depth doing so would pull the cloud at the camera.
     const coherent = clamp(coherence, 0, 1);
-    const depthAmount = lerp(settings.depthAmount, settings.depthAmountCenter, coherent);
+    const depthAmount = lerp(settings.depthAmount, settings.depthAmountCenter, coherent) * (1 - picture);
     cloud.update({
       frameIndex: this.frameIndex,
       depthAmount,
-      edgeScatter: lerp(settings.edgeScatter, settings.edgeScatterCenter, coherence),
+      edgeScatter: lerp(settings.edgeScatter, settings.edgeScatterCenter, coherence) * (1 - picture),
       scatterBackBias: this.values.scatterBackBias,
       scatterDepthBoost: this.values.scatterDepthBoost,
-      ambientWaveStrength: settings.ambientWaveStrength * lerp(1, 0.45, coherent),
+      ambientWaveStrength: settings.ambientWaveStrength * lerp(1, 0.45, coherent) * (1 - picture),
       opacity: lerp(settings.opacityEdge, settings.opacity, coherent) * this.values.opacity * this.reveal,
       time: frame.time,
       colorMode: frame.colorMode,
+      picture,
+      cornerRadius: picture * PLAYER_CORNER_RADIUS_PX * (PLANE_HEIGHT / rect.height),
     }, {
-      size: this.pointSize(rect, cloud, settings, renderer),
+      size: this.pointSize(width, cloud, settings, renderer),
       blendDepth: settings.blendDepth * this.group.scale.z,
     }, settings);
 
@@ -220,16 +231,16 @@ export class Thumbnail {
   }
 
   /** In the units of `pointSize`. */
-  private pointSize(rect: Rect, cloud: PointCloud, settings: Settings, renderer: SharedRenderer): number {
-    if (settings.pointOverlap <= 0) return settings.pointSize;
-    const spacing = (rect.width * CLOUD_FILL_FACTOR * renderer.pixelRatio) / cloud.pointsAcross;
-    return (spacing * settings.pointOverlap) / POINT_SIZE_UNIT_PX;
+  private pointSize(width: number, cloud: PointCloud, settings: Settings, renderer: SharedRenderer): number {
+    const spacing = (width * renderer.pixelRatio) / cloud.pointsAcross / POINT_SIZE_UNIT_PX;
+    const loose = settings.pointOverlap > 0 ? spacing * settings.pointOverlap : settings.pointSize;
+    return lerp(loose, spacing * PICTURE_POINT_OVERLAP, this.values.picture);
   }
 
-  private placeOver(rect: Rect, planeWidth: number, renderer: SharedRenderer): void {
+  private placeOver(rect: Rect, width: number, height: number, planeWidth: number, renderer: SharedRenderer): void {
     const scale = pixelsPerWorld(renderer.height);
-    const scaleX = (rect.width * CLOUD_FILL_FACTOR) / (planeWidth * scale);
-    const scaleY = (rect.height * CLOUD_FILL_FACTOR) / (PLANE_HEIGHT * scale);
+    const scaleX = width / (planeWidth * scale);
+    const scaleY = height / (PLANE_HEIGHT * scale);
     this.group.position.set(
       (rect.left + rect.width / 2 - renderer.width / 2) / scale,
       (renderer.height / 2 - (rect.top + rect.height / 2)) / scale,
@@ -244,13 +255,16 @@ export class Thumbnail {
    */
   private orient(depthAmount: number, renderer: SharedRenderer): void {
     const { virtualCamera } = this;
-    const tilt = MathUtils.degToRad(this.tilt);
+    const { motion } = this.values;
+    const tilt = MathUtils.degToRad(this.tilt * motion);
+    const panX = this.panX * motion;
+    const panY = this.panY * motion;
     virtualCamera.position.set(
-      this.panX,
-      Math.sin(tilt) * CAMERA_Z + this.panY * 0.25,
+      panX,
+      Math.sin(tilt) * CAMERA_Z + panY * 0.25,
       Math.cos(tilt) * CAMERA_Z
     );
-    this.lookTarget.set(this.panX * 0.3, this.panY * 0.15, depthAmount / 2);
+    this.lookTarget.set(panX * 0.3, panY * 0.15, depthAmount / 2);
     virtualCamera.lookAt(this.lookTarget);
     virtualCamera.updateMatrixWorld(true);
 

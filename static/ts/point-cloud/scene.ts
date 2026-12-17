@@ -8,6 +8,7 @@ import { clamp, ease } from './math';
 import { ProjectTransitions } from './projects';
 import { SharedRenderer } from './renderer';
 import { chooseResolution, pointStride, type SpriteResolution } from './sprites';
+import { stepTweens } from './tween';
 
 /** Clouds load and unload by how many viewport heights away their cards are. The gap stops them flapping. */
 const LOAD_WITHIN = 1.5;
@@ -77,6 +78,7 @@ export class PointCloudScene {
       settings: () => this.settings,
       reducedMotion: () => this.reducedMotion,
       trackLayout: (durationMs) => this.trackLayout(durationMs),
+      redraw: () => this.redraw(),
       onSettled: () => this.updateResidency(),
     });
   }
@@ -179,6 +181,22 @@ export class PointCloudScene {
     this.trackLayout(SCROLL_SETTLE_MS);
   }
 
+  /**
+   * Script has changed the layout and the scroll at once: draws the clouds where
+   * the cards are now, before the browser paints, and takes none of it for scrolling.
+   */
+  private redraw(): void {
+    this.spriteSpeed = 0;
+    this.lastScrollY = window.scrollY;
+    const { renderer } = this;
+    if (!renderer || this.contextLost) return;
+    this.wake();
+    renderer.resize(this.settings.maxPixelRatio);
+    renderer.place(this.projects.isMoving);
+    this.measureCards();
+    this.draw(renderer, performance.now() / 1000, 0);
+  }
+
   private trackLayout(durationMs: number): void {
     this.trackLayoutUntil = Math.max(this.trackLayoutUntil, performance.now() + durationMs);
     this.wake();
@@ -186,11 +204,13 @@ export class PointCloudScene {
 
   private updateResidency(): void {
     const { renderer } = this;
+    if (!renderer || this.contextLost) return;
     // While a project is open the rest of the list is out of the layout, which says nothing about its distance.
-    if (!renderer || this.contextLost || this.projects.isDetailOpen) return;
+    const openSlug = this.projects.getOpenProjectSlug();
 
     const viewport = window.innerHeight;
     this.slots.forEach((slot) => {
+      if (openSlug && slot.card.slug !== openSlug) return;
       const { top, bottom, height } = slot.card.item.getBoundingClientRect();
       if (height === 0) return;
       const distance = Math.max(top - viewport, -bottom, 0) / viewport;
@@ -246,14 +266,15 @@ export class PointCloudScene {
   private wake(): void {
     if (this.frameRequest !== null || !this.renderer || this.contextLost) return;
     this.lastFrameTime = performance.now();
-    this.frameRequest = requestAnimationFrame(() => this.onFrame());
+    this.frameRequest = requestAnimationFrame((timestamp) => this.onFrame(timestamp));
   }
 
-  private onFrame(): void {
+  private onFrame(timestamp: number): void {
     this.frameRequest = null;
     const { renderer } = this;
     if (!renderer || this.contextLost) return;
 
+    stepTweens(timestamp);
     const now = performance.now();
     const deltaSeconds = Math.min((now - this.lastFrameTime) / 1000, MAX_FRAME_SECONDS);
     this.lastFrameTime = now;
@@ -268,7 +289,7 @@ export class PointCloudScene {
     const drew = this.draw(renderer, now / 1000, deltaSeconds);
     // Nothing on screen: this frame cleared the canvas, and the next waits for something to change.
     this.drawMs = performance.now() - now;
-    if (drew || tracking || renderer.uploads.size > 0) this.frameRequest = requestAnimationFrame(() => this.onFrame());
+    if (drew || tracking || renderer.uploads.size > 0) this.frameRequest = requestAnimationFrame((next) => this.onFrame(next));
   }
 
   /** For the `?stats=1` readout. */

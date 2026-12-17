@@ -16,7 +16,30 @@ body.pc-detail-mode #main-header {
     transform: translateY(-10px);
     pointer-events: none;
     visibility: hidden;
+    transition: opacity 0.28s ease, transform 0.28s ease, visibility 0s linear 0.28s;
+}
+
+/* Out of sight before it left the layout, or arriving at a project by its URL: nothing to fade. */
+body.pc-detail-mode #main-header:not(.pc-pinned),
+body.pc-moving > footer:not(.pc-pinned) {
     transition: none;
+}
+
+body > footer {
+    transition: opacity 0.28s ease;
+}
+
+body.pc-moving > footer {
+    opacity: 0;
+}
+
+/* Held where it was on screen while the page around it changes. */
+.pc-pinned {
+    position: fixed !important;
+    right: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    box-sizing: border-box;
 }
 
 /* When compact mode is active, collapse the header from layout entirely */
@@ -97,7 +120,7 @@ body.pc-detail-mode.pc-header-collapsed main {
     opacity: 1;
 }
 
-.page-container.pc-single-project-compact .pc-project:not(.pc-open) {
+.page-container.pc-single-project-compact .pc-project:not(.pc-open, .pc-pinned) {
     display: none;
 }
 
@@ -126,6 +149,12 @@ body.pc-detail-mode.pc-header-collapsed main {
 .page-container.pc-single-project-compact .pc-project.pc-open,
 .pc-project.pc-hero-expanded {
     --pc-stage-toolbar-height: clamp(2.6rem, 5.5vh, 3.35rem);
+}
+
+.pc-card-link,
+.pc-project-header,
+.pc-stage-toolbar button {
+    -webkit-tap-highlight-color: transparent;
 }
 
 .pc-project-header {
@@ -181,6 +210,12 @@ body.editing .pc-project-header {
     outline-offset: 3px;
 }
 
+/* Focus that script moved here, which nobody needs pointed out: see `focusQuietly`. */
+.pc-card-link.pc-quiet-focus:focus-visible,
+.pc-stage-toolbar button.pc-quiet-focus:focus-visible {
+    outline: none;
+}
+
 .pc-project.pc-open .pc-card-link {
     display: none;
 }
@@ -207,8 +242,7 @@ body.editing .pc-project-header {
     transition: opacity 0.18s ease;
 }
 
-.page-container.pc-single-project-compact .pc-project.pc-open .pc-stage-toolbar,
-.pc-project.pc-has-hero-video.pc-content-visible .pc-stage-toolbar {
+.pc-project.pc-content-visible .pc-stage-toolbar {
     opacity: 1;
     pointer-events: auto;
 }
@@ -228,9 +262,10 @@ body.editing .pc-project-header {
     position: fixed !important;
     margin: 0 !important;
     max-width: none !important;
-    z-index: 70;
+    /* Over the canvas, where the cloud is, and under the project, whose video comes in on top. */
+    z-index: 22;
     pointer-events: none;
-    will-change: left, top, width, height, opacity;
+    will-change: left, top, width, height;
 }
 
 .pc-thumbnail-container.thumb-hidden {
@@ -297,8 +332,7 @@ body.editing .pc-project-header {
     transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease, visibility 0s linear 0.2s;
 }
 
-.page-container.pc-single-project-compact .pc-project.pc-open .pc-close-project,
-.pc-project.pc-has-hero-video.pc-content-visible .pc-close-project {
+.pc-project.pc-content-visible .pc-close-project {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -319,12 +353,6 @@ body.editing .pc-project-header {
 .pc-edit-project:hover,
 .pc-close-project:hover {
     color: #fff;
-}
-
-.pc-close-project.pc-close-pinned {
-    position: fixed;
-    margin: 0;
-    z-index: 95;
 }
 
 .pc-thumb-placeholder {
@@ -355,6 +383,7 @@ body.editing .pc-project-header {
     inset: 0;
     border-radius: 8px;
     overflow: hidden;
+    transform-origin: 0 0;
     background: #040404;
     opacity: 0;
     visibility: hidden;
