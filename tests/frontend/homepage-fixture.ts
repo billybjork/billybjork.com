@@ -45,7 +45,7 @@ const RGBD = {
 function cardHtml(slug: string): string {
   return `
     <article class="pc-project" data-slug="${slug}" data-stage-aspect-ratio="1.5" data-hls-url="/${slug}.m3u8" data-rgbd='${JSON.stringify(RGBD)}'>
-      <div class="pc-stage-toolbar edit-buttons">
+      <div class="pc-stage-toolbar edit-buttons" inert>
         <button class="pc-edit-project" type="button" data-homepage-edit-project></button>
         <button class="pc-close-project" type="button"></button>
       </div>

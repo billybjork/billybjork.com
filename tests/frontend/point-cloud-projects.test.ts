@@ -239,12 +239,15 @@ describe('point-cloud projects', () => {
     clickCard('one');
     await settle();
     const closeButton = item('one').querySelector('.pc-close-project')!;
+    expect(closeButton.closest('[inert]')).toBeNull();
+    expect(item('two').querySelector('.pc-stage-toolbar[inert]')).not.toBeNull();
     expect(document.activeElement).toBe(closeButton);
     expect(closeButton.classList).toContain('pc-quiet-focus');
 
     pressEscape();
     await settle();
     const link = item('one').querySelector<HTMLElement>('.pc-card-link')!;
+    expect(closeButton.closest('[inert]')).not.toBeNull();
     expect(document.activeElement).toBe(link);
     expect(link.classList).toContain('pc-quiet-focus');
     link.blur();

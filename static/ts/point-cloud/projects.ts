@@ -270,7 +270,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
 
     document.body.classList.remove('pc-moving');
     card.item.classList.add('pc-content-visible');
-    card.closeButton.disabled = false;
+    card.toolbar.removeAttribute('inert');
     this.writeHistory(options.history, card.slug);
     // Only after a click or key: on arrival by URL nobody has reached for a button.
     if (options.history === 'push') focusQuietly(card.closeButton);
@@ -287,7 +287,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       const others = [...this.cards.values()].filter((other) => other !== card).map((other) => other.item);
       this.unpin = pinOnScreen([...others, ...document.querySelectorAll<HTMLElement>('#main-header, body > footer')]);
     }
-    card.closeButton.disabled = true;
+    card.toolbar.setAttribute('inert', '');
     card.item.classList.add('pc-open');
     card.item.classList.toggle('pc-has-hero-video', card.hlsUrl !== '');
     card.item.classList.toggle('pc-hero-expanded', card.hlsUrl !== '');
@@ -402,7 +402,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     if (from) {
       this.unpin = pinOnScreen([card.main, card.toolbar, ...document.querySelectorAll<HTMLElement>('body > footer')]);
     }
-    card.closeButton.disabled = true;
+    card.toolbar.setAttribute('inert', '');
     card.item.classList.add('pc-closing');
     card.item.classList.remove('pc-content-visible', 'pc-hero-expanded');
     if (!from) card.item.classList.remove('pc-open');
@@ -532,7 +532,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     card.container.classList.remove('thumb-hidden');
     card.item.classList.remove('pc-open', 'pc-content-visible', 'pc-has-hero-video', 'pc-hero-expanded', 'pc-closing');
     card.item.style.setProperty('--pc-stage-aspect-ratio', card.item.dataset.stageAspectRatio ?? '');
-    card.closeButton.disabled = false;
+    card.toolbar.setAttribute('inert', '');
     card.thumbnail.setSuppressed(false);
     card.thumbnail.release();
   }

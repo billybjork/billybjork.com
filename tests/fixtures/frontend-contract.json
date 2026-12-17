@@ -4,7 +4,7 @@
     "#pc-list-scene .pc-project[data-slug][data-stage-aspect-ratio]",
     ".pc-project[data-hls-url]",
     ".pc-project[data-rgbd]",
-    ".pc-project .pc-stage-toolbar .pc-close-project",
+    ".pc-project .pc-stage-toolbar[inert] .pc-close-project",
     ".pc-project .pc-stage > .pc-thumbnail-container > noscript",
     ".pc-project .pc-stage > .pc-card-link[href]",
     ".pc-project .pc-stage > .pc-hero-slot",
