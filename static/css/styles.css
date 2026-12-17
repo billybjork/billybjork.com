@@ -6,7 +6,7 @@
     --primary-color: #e0e0e0;
     --secondary-color: #2e3233;
     --highlight-color: #ff8940;
-    --background-rgb: 34, 31, 31;
+    --background-rgb: 10, 10, 10;
     --background-color: rgb(var(--background-rgb));
     --font-size-base: 16px;
     --font-size-small: 0.7em;
@@ -55,6 +55,13 @@ html {
     scroll-behavior: smooth;
     overflow-x: hidden;
     background-color: var(--background-color);
+}
+
+/* Touch keeps pull-to-refresh. On `html` alone: `body` is a scroll container too, and would swallow the wheel. */
+@media (pointer: fine) {
+    html {
+        overscroll-behavior: none;
+    }
 }
 
 [id] {
