@@ -7,7 +7,7 @@ import re
 import threading
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 from cms.documents import (
     Document,
@@ -137,6 +137,11 @@ class ProjectVideo:
         return _ratio(self.video_width, self.video_height)
 
 
+@lru_cache(maxsize=256)
+def _month_year(day: date) -> str:
+    return day.strftime("%B, %Y")
+
+
 def _as_date(value) -> date | None:
     if isinstance(value, str):
         try:
@@ -180,14 +185,14 @@ class ProjectInfo:
     def meta_description(self) -> str:
         return html_excerpt(self.html_content)
 
-    @property
+    @cached_property
     def created_on(self) -> date | None:
         return _as_date(self.creation_date)
 
     @property
     def formatted_date(self) -> str:
         if self.created_on:
-            return self.created_on.strftime("%B, %Y")
+            return _month_year(self.created_on)
         return str(self.creation_date) if self.creation_date else ""
 
     @property
