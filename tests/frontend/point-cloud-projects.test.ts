@@ -290,6 +290,15 @@ describe('point-cloud projects', () => {
 });
 
 describe('posters', () => {
+  it('shows the spare poster only on the card with unreadable atlas metadata', () => {
+    const list = mountHomepage();
+    item('one').dataset.rgbd = '{}';
+    const scene = new PointCloudScene(list);
+    expect(item('one').querySelector('.pc-thumbnail-container > .pc-poster')).not.toBeNull();
+    expect(item('two').querySelector('.pc-poster')).toBeNull();
+    scene.projects.destroy();
+  });
+
   it('stay out of the page until a cloud cannot come, as without WebGL', () => {
     const scene = new PointCloudScene(mountHomepage());
     expect(document.querySelector('.pc-poster')).toBeNull();

@@ -65,6 +65,10 @@ export class PointCloudScene {
 
   constructor(listScene: HTMLElement) {
     this.cards = readCards(listScene);
+    // Cached markup may describe an atlas this bundle cannot read.
+    this.cards.forEach((card) => {
+      if (!card.sprite) showPoster(card);
+    });
     this.slots = this.cards
       .filter((card) => card.sprite)
       .map((card) => ({ card, request: null, failed: false }));
