@@ -34,7 +34,7 @@ export function buildHeroVideoMarkup(file: File | null, processButtonText: strin
         </div>
       </div>
       <div class="edit-hero-timeline-loading" hidden>Refining timeline preview...</div>
-      <p class="edit-hero-thumbnail-note">Hero poster is always frame 0. Sprite range only affects the sprite sheet.</p>
+      <p class="edit-hero-thumbnail-note">The range sets the point cloud and sprite sheet. Its first frame becomes the poster.</p>
       <div class="edit-hero-time-display">
         <span class="edit-hero-current-time">0:00</span>
         <span class="edit-hero-sprite-info"></span>

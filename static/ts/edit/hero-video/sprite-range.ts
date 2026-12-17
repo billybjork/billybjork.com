@@ -13,7 +13,7 @@ function playQuietly(video: HTMLVideoElement): void {
   video.play().catch((error: unknown) => console.warn('Preview playback did not start:', error));
 }
 
-/** The timeline's selected range: the part of the video that becomes the hover sprite. */
+/** The timeline's selected range: the part of the video used for the point cloud and sprite sheet. */
 export class SpriteRange {
   start = 0;
   duration = DEFAULT_DURATION;
