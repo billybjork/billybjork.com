@@ -111,7 +111,10 @@ export class PointCloudScene {
     // three has rebuilt its own state by the time this runs; it listens first.
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
-      this.slots.forEach(({ card }) => hidePoster(card));
+      this.slots.forEach((slot) => {
+        slot.failed = false;
+        hidePoster(slot.card);
+      });
       this.updateResidency();
       this.wake();
     });

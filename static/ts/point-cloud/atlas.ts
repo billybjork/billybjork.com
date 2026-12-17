@@ -18,6 +18,7 @@ interface Pending {
 export class AtlasLoader {
   private readonly pending = new Map<number, Pending>();
   private nextId = 0;
+  private failure: Error | null = null;
 
   constructor(private readonly worker: Worker) {
     worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
@@ -27,7 +28,10 @@ export class AtlasLoader {
       else request?.resolve(data.texels);
     });
     worker.addEventListener('error', (event) => {
-      this.pending.forEach(({ reject }) => reject(new Error(event.message || 'The atlas worker failed')));
+      // A worker whose script failed to load cannot answer later cards either.
+      const error = new Error(event.message || 'The atlas worker failed');
+      this.failure = error;
+      this.pending.forEach(({ reject }) => reject(error));
       this.pending.clear();
     });
   }
@@ -35,6 +39,7 @@ export class AtlasLoader {
   /** `stride`: how many of the atlas's texels apart the points sit. */
   async load(sprite: RgbdSprite, stride: number, signal: AbortSignal): Promise<AtlasPixels> {
     signal.throwIfAborted();
+    if (this.failure) throw this.failure;
     const id = this.nextId++;
     const sheet = sheetLayout(sprite);
     const texels = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {

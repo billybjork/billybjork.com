@@ -92,6 +92,17 @@ describe('loading an atlas', () => {
     expect((await loading).layout).toEqual({ frameWidth: 160, frameHeight: 120, sheetWidth: 960, sheetHeight: 1080 });
   });
 
+  it('falls back for current and future cards when the worker script fails', async () => {
+    const worker = new FakeWorker();
+    const loader = new AtlasLoader(worker as unknown as Worker);
+    const load = () => loader.load(SPRITE, 1, new AbortController().signal);
+    const first = load();
+    worker.dispatchEvent(new ErrorEvent('error', { message: 'script failed' }));
+    await expect(first).rejects.toThrow('script failed');
+    await expect(load()).rejects.toThrow('script failed');
+    expect(worker.sent).toHaveLength(1);
+  });
+
   it('rejects when one is missing', async () => {
     const { worker, loading } = setUp();
     worker.answer({ id: 0, error: 'HTTP 404' });
