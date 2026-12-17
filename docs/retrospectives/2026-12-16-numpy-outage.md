@@ -11,7 +11,7 @@ it.
 ## Why the checks missed it
 
 - `just check` runs on a Mac, where numpy loads.
-- Railway has no healthcheck configured. It marked the deploy a success and
+- Railway had no healthcheck. It marked the deploy a success and
   stopped the old one before the new one had answered a request.
 
 ## Fixes
@@ -21,7 +21,5 @@ it.
   Pillow's AVIF encoder needs the same library, so it is not used there.
 - The new version was booted, and a full atlas build run, in a Linux container
   with `libstdc++` removed, before it was deployed.
-
-## Open
-
-- A Railway healthcheck on `/` would have kept the old version serving.
+- Railway has a healthcheck on `/`, so a new version takes over only once it
+  has answered a request.

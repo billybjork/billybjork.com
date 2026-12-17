@@ -9,6 +9,7 @@ of the custom domains.
 | Piece | Vendor | Configured in |
 | --- | --- | --- |
 | App (FastAPI, `nixpacks.toml`) | Railway, project and service `billybjork.com`, environment `production` | Railway dashboard / `railway` CLI |
+| Deploy healthcheck | Railway: a new version must answer `/` within 5 minutes, or the old one keeps serving | Railway service settings (`railway environment config`) |
 | Runtime env vars | Railway service variables | `railway variables`; `.env.example` documents each one |
 | DNS | Cloudflare, zone `billybjork.com` | Cloudflare dashboard / API |
 | Registrar | Squarespace Domains (migrated from Google Domains) | Squarespace, signed in with Billy's personal Google account |
