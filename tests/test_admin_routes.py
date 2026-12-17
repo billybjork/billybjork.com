@@ -330,6 +330,18 @@ class RgbdAtlasTests(unittest.TestCase):
             (folder / name).write_bytes(b"avif")
         return [sprite]
 
+    def test_new_build_requests_only_the_display_size(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, patch("modal.Function.from_name") as remote:
+            def encode(jobs, **kwargs):
+                [(frames, columns, sizes)] = jobs
+                self.assertEqual((len(frames), columns, sizes), (1, 1, [(180, 320)]))
+                return [[(b"colour", b"depth")]]
+
+            remote.return_value.starmap.side_effect = encode
+            [sprite] = rgbd.build_on_modal([([Image.new("RGB", (1080, 1920))], Path(folder))])
+            self.assertEqual(sprite.files, ["rgb_180x320.avif", "depth_180x320.avif"])
+            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), sorted(sprite.files))
+
     def test_a_save_without_atlases_builds_them_once(self) -> None:
         with managed_test_app() as app:
             app.login()
@@ -337,6 +349,8 @@ class RgbdAtlasTests(unittest.TestCase):
             self._build(app, modal_build)
             sprite = RgbdSprite.from_stored(self._video(app)["rgbd"])
             self.assertEqual(sprite.frames, 3)
+            self.assertEqual(sprite.sizes, ((320, 180),))
+            self.assertFalse(any("640x360" in key for key in app.storage.objects))
             for url in sprite.asset_urls:
                 key = url.removeprefix(f"{PUBLIC_BASE_URL}/")
                 self.assertEqual(app.storage.objects[key]["ContentType"], "image/avif")

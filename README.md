@@ -81,7 +81,7 @@ video:
     base_url: https://cdn.example.com/images/rgbd/slug/1700000000
     frames: 30
     columns: 5
-    sizes: [640x360, 320x180]
+    sizes: [320x180]
 youtube: https://youtube.com/watch?v=...
 ---
 ```
@@ -106,6 +106,6 @@ Saves use optimistic locking: a request carries `base_revision`, a mismatch retu
 | Content videos | Compress | MP4 @ 720p, crf 28 |
 | Hero videos | Full pipeline | HLS ladder, sprite sheet, poster of the range's first frame |
 
-Point-cloud atlases (`media/rgbd.py`): the project's sprite range at 10 fps, with depth estimated on a Modal GPU, as colour and greyscale depth AVIF atlases, none over 4096 px on an edge. With `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` set, saving a new hero video or sprite range builds them in the background, at about 2 cents a time; a clip that fails is not retried until the app restarts. `just rgbd <slug>` builds them by hand into `.local/rgbd/<slug>/`. `--publish` uploads them and records them in the frontmatter. It pulls `content/` from the bucket first; the running site picks the change up at its next deploy.
+Point-cloud atlases (`media/rgbd.py`): the project's sprite range at 10 fps, with depth estimated on a Modal GPU, as colour and greyscale depth AVIF atlases with 320 px frames (long edge), none over 4096 px on an edge. With `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` set, saving a new hero video or sprite range builds them in the background, at about 2 cents a time; a clip that fails is not retried until the app restarts. `just rgbd <slug>` builds them by hand into `.local/rgbd/<slug>/`. `--publish` uploads them and records them in the frontmatter. It pulls `content/` from the bucket first; the running site picks the change up at its next deploy.
 
 `media/keys.py` defines the object keys. Hero video files are deleted only when no content references them and no encode is writing them; a project's hero folder need not match its slug.

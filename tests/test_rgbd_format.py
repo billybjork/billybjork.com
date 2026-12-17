@@ -1,6 +1,6 @@
 import unittest
 
-from media.rgbd_format import MAX_ATLAS_EDGE, RgbdSprite, atlas_columns, frame_sizes, max_frames
+from media.rgbd_format import MAX_ATLAS_EDGE, RgbdSprite, atlas_columns, frame_size, max_frames
 
 STORED = {
     "base_url": "https://media.test/images/rgbd/surf/1700000000",
@@ -13,8 +13,8 @@ STORED = {
 class AtlasLayoutTests(unittest.TestCase):
     def test_every_shape_and_frame_count_fits_the_texture_limit(self) -> None:
         for source in ((1920, 1080), (1080, 810), (1216, 2160), (1080, 1350), (1080, 450), (1000, 1000)):
-            width, height = frame_sizes(*source)[0]
-            self.assertEqual(max(width, height), 640)
+            width, height = frame_size(*source)
+            self.assertEqual(max(width, height), 320)
             self.assertAlmostEqual(width / height, source[0] / source[1], delta=0.01)
             for frames in range(1, max_frames(width, height) + 1):
                 columns = atlas_columns(frames, width, height)

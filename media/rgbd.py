@@ -27,7 +27,7 @@ from media.rgbd_format import (
     RgbdSprite,
     atlas_columns,
     depth_file,
-    frame_sizes,
+    frame_size,
     max_frames,
     rgb_file,
 )
@@ -81,14 +81,8 @@ def load_frames(folder: Path) -> list[Image.Image]:
     if not paths:
         raise ValueError("no frames in the clip")
     with Image.open(paths[0]) as first:
-        limit = max_frames(*_sizes(first)[0])
+        limit = max_frames(*frame_size(*first.size))
     return [Image.open(path).convert("RGB") for path in paths[:limit]]
-
-
-def _sizes(frame: Image.Image) -> tuple[tuple[int, int], ...]:
-    """The standard sizes, without any the source would have to be enlarged for."""
-    sizes = frame_sizes(*frame.size)
-    return tuple(size for size in sizes if size[0] <= frame.width) or sizes[-1:]
 
 
 def _jpeg(frame: Image.Image) -> bytes:
@@ -106,25 +100,27 @@ def build_on_modal(jobs: list[tuple[list[Image.Image], Path]]) -> Iterator[RgbdS
 
     def arguments():
         for frames, _ in jobs:
-            sizes = _sizes(frames[0])
-            yield [_jpeg(frame) for frame in frames], atlas_columns(len(frames), *sizes[0]), list(sizes)
+            size = frame_size(*frames[0].size)
+            yield [_jpeg(frame) for frame in frames], atlas_columns(len(frames), *size), [size]
 
     build = modal.Function.from_name(MODAL_APP, "build_atlases")
     for (frames, folder), atlases in zip(jobs, build.starmap(arguments(), return_exceptions=True), strict=True):
         if isinstance(atlases, Exception):
             yield atlases
             continue
-        sizes = _sizes(frames[0])
+        size = frame_size(*frames[0].size)
         folder.mkdir(parents=True, exist_ok=True)
-        for size, (rgb, depth) in zip(sizes, atlases, strict=True):
-            (folder / rgb_file(size)).write_bytes(rgb)
-            (folder / depth_file(size)).write_bytes(depth)
-        yield RgbdSprite(str(folder), len(frames), atlas_columns(len(frames), *sizes[0]), sizes)
+        [(rgb, depth)] = atlases
+        (folder / rgb_file(size)).write_bytes(rgb)
+        (folder / depth_file(size)).write_bytes(depth)
+        yield RgbdSprite(str(folder), len(frames), atlas_columns(len(frames), *size), (size,))
 
 
 def upload_atlases(sprite: RgbdSprite, folder: Path, slug: str) -> RgbdSprite:
     """A new folder in the bucket each time, so a cached atlas is never stale."""
     prefix = rgbd_prefix(slug, str(int(time.time())))
+    # A cached manual build may also contain larger atlases.
+    sprite = replace(sprite, sizes=(sprite.display_size,))
     for name in sprite.files:
         with open(folder / name, "rb") as file:
             upload_file(file, f"{prefix}/{name}", "image/avif")

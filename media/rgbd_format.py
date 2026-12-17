@@ -11,16 +11,16 @@ from object_storage import rewrite_managed_public_url
 
 # WebGL on many phones refuses a texture with a longer edge than this.
 MAX_ATLAS_EDGE = 4096
-FRAME_LONG_EDGES = (640, 320)
+FRAME_LONG_EDGE = 320
 RGBD_FPS = 10
 
 
-def frame_sizes(source_width: int, source_height: int) -> tuple[tuple[int, int], ...]:
-    """Frame sizes in the source's aspect ratio, largest first, one per FRAME_LONG_EDGES."""
+def frame_size(source_width: int, source_height: int) -> tuple[int, int]:
+    """The atlas frame in the source's aspect ratio."""
     longest = max(source_width, source_height)
-    return tuple(
-        (max(1, round(source_width * edge / longest)), max(1, round(source_height * edge / longest)))
-        for edge in FRAME_LONG_EDGES
+    return (
+        max(1, round(source_width * FRAME_LONG_EDGE / longest)),
+        max(1, round(source_height * FRAME_LONG_EDGE / longest)),
     )
 
 
@@ -100,9 +100,13 @@ class RgbdSprite:
     def asset_urls(self) -> set[str]:
         return {f"{self.base_url}/{name}" for name in self.files}
 
-    def to_client(self) -> dict:
+    @property
+    def display_size(self) -> tuple[int, int]:
         """Both device profiles use the smallest stored atlas (normally 320 px)."""
-        size = min(self.sizes, key=max)
+        return min(self.sizes, key=max)
+
+    def to_client(self) -> dict:
+        size = self.display_size
         width, height = size
         return {
             "base_url": self.base_url,
