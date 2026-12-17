@@ -495,6 +495,22 @@ class AboutSaveTests(unittest.TestCase):
             self.assertIn("New about", app.client.get("/me").text)
 
 
+class UploadLifetimeTests(unittest.TestCase):
+    def test_multipart_files_close_even_when_validation_fails(self) -> None:
+        with managed_test_app() as app:
+            app.login()
+            for endpoint, field, status in [
+                ("upload-media", "file", 200),
+                ("video-thumbnails", "file", 400),  # missing project slug
+                ("process-content-video", "unexpected", 400),
+            ]:
+                with self.subTest(endpoint=endpoint), tempfile.SpooledTemporaryFile() as spool:
+                    with patch("starlette.formparsers.SpooledTemporaryFile", return_value=spool):
+                        response = app.client.post(f"/api/{endpoint}", files={field: ("a.png", _png_bytes())})
+                    self.assertEqual(response.status_code, status)
+                    self.assertTrue(spool.closed)
+
+
 class ImageUploadTests(unittest.TestCase):
     def test_identical_images_are_stored_once(self) -> None:
         with managed_test_app() as app:

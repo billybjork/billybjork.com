@@ -7,6 +7,7 @@ import tempfile
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.datastructures import UploadFile
 
 from cms.projects import load_project, validate_slug
 from edit_auth import require_edit_mode
@@ -59,13 +60,13 @@ def _remove_file(path: str) -> None:
 @router.post("/upload-media")
 async def upload_media(request: Request):
     """Process and store an image, deduplicated by content."""
-    form = await request.form()
-    file = form.get("file")
+    async with request.form() as form:
+        file = form.get("file")
 
-    if not file:
-        raise HTTPException(status_code=400, detail="No file provided")
+        if not isinstance(file, UploadFile):
+            raise HTTPException(status_code=400, detail="No file provided")
 
-    data = await file.read()
+        data = await file.read()
 
     def process_and_store() -> tuple[str, bool]:
         return store_webp(process_image(io.BytesIO(data)), new_content_image_key)
@@ -83,21 +84,21 @@ async def upload_media(request: Request):
 @router.post("/video-thumbnails")
 async def video_thumbnails(request: Request):
     """Open an uploaded hero video: first frames now, the rest and the HLS encode in the background."""
-    form = await request.form()
-    file = form.get("file")
-    project_slug = form.get("project_slug")
+    async with request.form() as form:
+        file = form.get("file")
+        project_slug = form.get("project_slug")
 
-    if not file:
-        raise HTTPException(status_code=400, detail="File is required")
-    if not project_slug:
-        raise HTTPException(status_code=400, detail="project_slug is required")
-    _require_valid_slug(project_slug)
+        if not isinstance(file, UploadFile):
+            raise HTTPException(status_code=400, detail="File is required")
+        if not project_slug:
+            raise HTTPException(status_code=400, detail="project_slug is required")
+        _require_valid_slug(project_slug)
 
-    try:
-        temp_path = await _save_upload_to_temp_file(file)
-    except Exception:
-        logger.exception("Video thumbnail upload failed")
-        raise HTTPException(status_code=500, detail="Video upload failed")
+        try:
+            temp_path = await _save_upload_to_temp_file(file)
+        except Exception:
+            logger.exception("Video thumbnail upload failed")
+            raise HTTPException(status_code=500, detail="Video upload failed")
 
     try:
         temp_id, frames, duration = await asyncio.to_thread(open_temp_video, temp_path)
@@ -198,22 +199,25 @@ async def generate_sprite_sheet_endpoint(request: Request):
 
 @router.post("/process-content-video")
 async def process_content_video(request: Request):
-    form = await request.form()
-    file = form.get("file")
-    if not file:
-        raise HTTPException(status_code=400, detail="File is required")
+    async with request.form() as form:
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise HTTPException(status_code=400, detail="File is required")
 
-    temp_path = None
+        try:
+            temp_path = await _save_upload_to_temp_file(file)
+        except Exception:
+            logger.exception("Content video upload failed")
+            raise HTTPException(status_code=500, detail="Video processing failed")
+
     try:
-        temp_path = await _save_upload_to_temp_file(file)
         url = await asyncio.to_thread(compress_and_upload_content_video, temp_path)
         return {"success": True, "url": url}
     except Exception:
         logger.exception("Content video processing failed")
         raise HTTPException(status_code=500, detail="Video processing failed")
     finally:
-        if temp_path:
-            _remove_file(temp_path)
+        _remove_file(temp_path)
 
 
 def _extract_and_store_poster(source_url: str, frame_time: float) -> tuple[str, bool]:
