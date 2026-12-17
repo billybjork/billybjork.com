@@ -1,15 +1,8 @@
 import { expect, vi } from 'vitest';
 
 import contract from '../fixtures/frontend-contract.json';
-import { HomepageController } from '../../static/ts/homepage/controller';
-
-export const DETAIL_RESPONSE_HTML = `
-  <section class="video-container"></section>
-  <section class="project-content">
-    <div class="content-block"><h2 id="section-one">Section One</h2></div>
-    <div class="content-block"><h2 id="section-two">Section Two</h2></div>
-  </section>
-`;
+import { readCards } from '../../static/ts/point-cloud/card';
+import { ProjectTransitions } from '../../static/ts/point-cloud/projects';
 
 export const FULL_DETAIL_HTML = `
   <section class="video-container" id="hero">
@@ -19,7 +12,16 @@ export const FULL_DETAIL_HTML = `
     <p>Body</p>
     <video class="lazy-inline-video" data-src="/inline.mp4" loop muted></video>
     <div class="html-block-sandbox" data-html-b64="PHA+SGk8L3A+"></div>
-    <button class="copy-text-link" data-copy-text="http://localhost/project-one"></button>
+    <button class="copy-text-link" data-copy-text="http://localhost/one"></button>
+  </section>
+`;
+
+/** A project with no video, which settles without a player. */
+const PLAIN_DETAIL_HTML = `
+  <section class="project-content">
+    <h2 id="section-one">One</h2>
+    <h2 id="section-two">Two</h2>
+    <div class="html-block-sandbox" data-html-b64="PHA+SGk8L3A+"></div>
   </section>
 `;
 
@@ -32,137 +34,93 @@ function expectContract(root: ParentNode, selectors: string[]): void {
   });
 }
 
-export function createHomepageFixture(): {
-  controller: HomepageController;
-  detailScene: HTMLElement;
-  detailContent: HTMLElement;
-  openButton: HTMLButtonElement;
-  closeButton: HTMLButtonElement;
-  editButton: HTMLButtonElement;
-} {
-  document.body.innerHTML = `
-    <header id="main-header">
-      <h1><a href="/" class="site-title">Billy Bjork</a></h1>
-      <nav></nav>
-    </header>
-    <div class="homepage-list-scene" id="homepage-list-scene">
-      <ul class="homepage-project-list">
-        <li>
-          <article
-            class="homepage-project-card"
-            data-homepage-project-card
-            data-slug="project-one"
-            data-title="Project One"
-            data-formatted-date="2024"
-            data-sprite-sheet="/sprite.webp"
-            data-frames="6"
-            data-columns="3"
-            data-rows="2"
-            data-sprite-aspect-ratio="1.7777778"
-            data-hero-aspect-ratio="1.7777778"
-            data-thumbnail="/thumb.webp">
-            <header class="homepage-card-heading" data-open-project="project-one">
-              <time class="homepage-card-date">2024</time>
-              <h2 class="homepage-card-title">Project One</h2>
-            </header>
-            <button class="homepage-open-button" type="button" data-open-project="project-one">
-              <span class="homepage-thumb-frame" data-homepage-thumb-frame>
-                <span class="homepage-thumb-media" data-homepage-thumb-media>
-                  <img class="homepage-thumb-image" src="/thumb.webp" alt="">
-                </span>
-              </span>
-            </button>
-          </article>
-        </li>
-        <li>
-          <article
-            class="homepage-project-card"
-            data-homepage-project-card
-            data-slug="project-two"
-            data-title="Project Two"
-            data-formatted-date="2023"
-            data-hero-aspect-ratio="0.5625"
-            data-thumbnail="/thumb-two.webp">
-            <header class="homepage-card-heading" data-open-project="project-two">
-              <time class="homepage-card-date">2023</time>
-              <h2 class="homepage-card-title">Project Two</h2>
-            </header>
-            <button class="homepage-open-button" type="button" data-open-project="project-two">
-              <span class="homepage-thumb-frame" data-homepage-thumb-frame>
-                <span class="homepage-thumb-media" data-homepage-thumb-media>
-                  <img class="homepage-thumb-image" src="/thumb-two.webp" alt="">
-                </span>
-              </span>
-            </button>
-          </article>
-        </li>
-      </ul>
-    </div>
-    <section
-      class="homepage-detail-scene"
-      id="homepage-detail-scene"
-      aria-hidden="true">
-      <div class="homepage-detail-backdrop"></div>
-      <div class="homepage-detail-scroll">
-        <article class="homepage-detail-shell">
-          <header class="homepage-detail-header">
-            <div class="homepage-detail-heading">
-              <time class="homepage-detail-date" id="homepage-detail-date"></time>
-              <h2 class="homepage-detail-title" id="homepage-detail-title"></h2>
-            </div>
-            <div class="homepage-detail-actions edit-buttons">
-              <button type="button" data-homepage-edit-project></button>
-              <button class="homepage-close-button" type="button" data-close-detail>Close</button>
-            </div>
-          </header>
-          <div id="homepage-detail-hero-frame">
-            <div id="homepage-detail-hero-media"></div>
-          </div>
-          <section id="homepage-detail-content"></section>
-        </article>
+const RGBD = {
+  base_url: '/rgbd/one',
+  frames: 2,
+  columns: 2,
+  rows: 1,
+  aspect_ratio: 1.5,
+  resolutions: {
+    '300x200': { frame_width: 300, frame_height: 200, sheet_width: 600, sheet_height: 200, rgb_file: 'rgb.avif', depth_file: 'depth.avif' },
+  },
+};
+
+function cardHtml(slug: string): string {
+  return `
+    <article class="pc-project" data-slug="${slug}" data-stage-aspect-ratio="1.5" data-hls-url="/${slug}.m3u8" data-rgbd='${JSON.stringify(RGBD)}'>
+      <div class="pc-stage-toolbar edit-buttons">
+        <button class="pc-edit-project" type="button" data-homepage-edit-project></button>
+        <button class="pc-close-project" type="button"></button>
       </div>
-    </section>
-    <div id="homepage-transition-layer" class="homepage-transition-layer"></div>
-  `;
+      <div class="pc-stage">
+        <div class="pc-thumbnail-container"><noscript></noscript></div>
+        <a class="pc-card-link" href="/${slug}">${slug}</a>
+        <section class="pc-hero-slot"></section>
+      </div>
+      <div class="pc-project-main">
+        <header class="pc-project-header">
+          <h2 class="pc-project-title">${slug}</h2>
+          <time class="pc-project-meta">2024</time>
+        </header>
+        <section class="pc-project-details" hidden></section>
+      </div>
+    </article>`;
+}
+
+/** The homepage's body with two projects, `one` and `two`. Their posters are text, as a `<noscript>` is to a browser running script. */
+export function mountHomepage(): HTMLElement {
+  document.body.innerHTML = `
+    <header id="main-header"><nav></nav></header>
+    <canvas id="shared-depth-canvas" data-atlas-worker="/atlas.js"></canvas>
+    <div id="pc-list-scene">${cardHtml('one')}${cardHtml('two')}</div>`;
+  document.querySelectorAll('noscript').forEach((noscript) => {
+    noscript.textContent = '<img class="pc-poster" src="/poster.webp" alt="">';
+  });
 
   expectContract(document, [...contract.homepage, ...contract.homepageForEditors.filter((selector) => !PAGE_ASSET.test(selector))]);
   const fullDetail = document.createElement('div');
   fullDetail.innerHTML = FULL_DETAIL_HTML;
   expectContract(fullDetail, contract.detailFragment);
-
-  const controller = new HomepageController();
-  const detailScene = document.getElementById('homepage-detail-scene') as HTMLElement;
-  const detailContent = document.getElementById('homepage-detail-content') as HTMLElement;
-
-  const openButton = document.querySelector<HTMLButtonElement>('button[data-open-project="project-one"]');
-  const closeButton = detailScene.querySelector<HTMLButtonElement>('.homepage-close-button');
-  const editButton = detailScene.querySelector<HTMLButtonElement>('[data-homepage-edit-project]');
-  if (!openButton || !closeButton || !editButton) {
-    throw new Error('Failed to resolve homepage control nodes');
-  }
-
-  return {
-    controller,
-    detailScene,
-    detailContent,
-    openButton,
-    closeButton,
-    editButton,
-  };
+  return document.getElementById('pc-list-scene')!;
 }
 
-export function isDetailOpen(detailScene: HTMLElement): boolean {
-  return detailScene.classList.contains('homepage-visible') && detailScene.getAttribute('aria-hidden') === 'false';
+/** The homepage at `url`, without WebGL: its projects open and close, instantly unless told otherwise. */
+export function openHomepage(url = '/', { reducedMotion = true } = {}): ProjectTransitions {
+  window.history.replaceState(null, '', url);
+  const listScene = mountHomepage();
+  const projects = new ProjectTransitions(listScene, readCards(listScene), {
+    settings: { transitionCurve: 1 },
+    reducedMotion: () => reducedMotion,
+    trackLayout: () => {},
+    redraw: () => {},
+    onSettled: () => {},
+  });
+  projects.init();
+  return projects;
 }
 
-export function stubDetailFetch(html: string = DETAIL_RESPONSE_HTML) {
-  const fetchMock = vi.fn(async () => ({ ok: true, text: async () => html }));
+export const item = (slug: string): HTMLElement => document.querySelector<HTMLElement>(`.pc-project[data-slug="${slug}"]`)!;
+
+export const openSlugs = (): Array<string | undefined> => (
+  [...document.querySelectorAll<HTMLElement>('.pc-open')].map((element) => element.dataset.slug)
+);
+
+export function clickCard(slug: string): void {
+  item(slug).querySelector<HTMLElement>('.pc-card-link')!.click();
+}
+
+export function pressEscape(): void {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+}
+
+export function stubDetailFetch(html: string = PLAIN_DETAIL_HTML) {
+  const fetchMock = vi.fn(async (_url: string): Promise<unknown> => ({ ok: true, text: async () => html }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
-export function navigateBack(url: string): void {
-  window.history.replaceState(window.history.state, '', url);
+export function navigateTo(url: string): void {
+  window.history.replaceState(null, '', url);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 

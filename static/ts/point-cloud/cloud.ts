@@ -133,7 +133,6 @@ export class PointCloud {
   readonly planeWidth: number;
   readonly frames: number;
   readonly pointsAcross: number;
-  readonly pointCount: number;
   private readonly uniforms: CloudUniforms;
   private readonly materials: ShaderMaterial[];
   private readonly geometryKey: string;
@@ -142,7 +141,6 @@ export class PointCloud {
     const { frameWidth: width, frameHeight: height } = atlas.layout;
     this.frames = atlas.sprite.frames;
     this.pointsAcross = width;
-    this.pointCount = width * height;
     this.planeWidth = PLANE_HEIGHT * (width / height);
     this.uniforms = createUniforms(atlas, texture, this.planeWidth);
     this.geometryKey = `${width}x${height}`;

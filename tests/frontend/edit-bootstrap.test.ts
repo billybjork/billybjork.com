@@ -74,9 +74,9 @@ describe('entering the editor', () => {
     expect(new URL(window.location.href).searchParams.has('edit')).toBe(true);
   });
 
-  it('opens the open project from the homepage detail button', async () => {
+  it('opens the open project from its own button', async () => {
     mountProjectPage();
-    window.history.replaceState({ homepage: true, slug: PROJECT.slug }, '', 'http://localhost/');
+    window.history.replaceState(null, '', 'http://localhost/');
     registerRuntime(PROJECT.slug);
     await boot();
 
@@ -97,7 +97,7 @@ describe('entering the editor', () => {
 
     expect(fetched(`/api/project/${PROJECT.slug}`)).toBe(true);
     expect(new URL(window.location.href).searchParams.has('edit')).toBe(true);
-    expect(window.history.state).toMatchObject({ homepage: true, slug: PROJECT.slug });
+    expect(window.history.state).toEqual({ slug: PROJECT.slug });
   });
 
   it('opens the project from ?edit', async () => {

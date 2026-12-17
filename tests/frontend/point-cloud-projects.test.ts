@@ -1,74 +1,54 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readCards } from '../../static/ts/point-cloud/card';
-import { ProjectTransitions } from '../../static/ts/point-cloud/projects';
+import type { ProjectTransitions } from '../../static/ts/point-cloud/projects';
+import { PointCloudScene } from '../../static/ts/point-cloud/scene';
 import { stepTweens, tween } from '../../static/ts/point-cloud/tween';
-import { FULL_DETAIL_HTML, flushAsyncWork } from './homepage-fixture';
-
-const PLAIN_DETAIL_HTML = FULL_DETAIL_HTML.replace(/<section class="video-container"[\s\S]*?<\/section>/, '');
-
-function cardHtml(slug: string): string {
-  return `
-    <article class="pc-project" data-slug="${slug}" data-stage-aspect-ratio="1.5">
-      <div class="pc-stage-toolbar"><button class="pc-close-project"></button></div>
-      <div class="pc-stage">
-        <div class="pc-thumbnail-container"></div>
-        <a class="pc-card-link" href="/test/${slug}">${slug}</a>
-        <section class="pc-hero-slot"></section>
-      </div>
-      <div class="pc-project-main"><section class="pc-project-details" hidden></section></div>
-    </article>`;
-}
+import {
+  clickCard,
+  FakeHls,
+  flushAsyncWork,
+  FULL_DETAIL_HTML,
+  item,
+  mountHomepage,
+  navigateTo,
+  openHomepage,
+  openSlugs,
+  pressEscape,
+  stubDetailFetch,
+} from './homepage-fixture';
 
 let projects: ProjectTransitions;
 
-function setUp(url = '/test', { reducedMotion = true } = {}) {
-  window.history.replaceState(null, '', url);
-  document.body.innerHTML = `
-    <div id="pc-list-scene" data-base-path="/test">${cardHtml('one')}${cardHtml('two')}</div>`;
-  const listScene = document.getElementById('pc-list-scene')!;
-  projects = new ProjectTransitions(listScene, readCards(listScene), {
-    settings: () => ({ transitionCurve: 1 }),
-    reducedMotion: () => reducedMotion,
-    trackLayout: () => {},
-    redraw: () => {},
-    onSettled: () => {},
-  });
-  projects.init();
+function setUp(...args: Parameters<typeof openHomepage>): void {
+  projects = openHomepage(...args);
 }
 
-const item = (slug: string) => document.querySelector<HTMLElement>(`[data-slug="${slug}"]`)!;
-const openSlugs = () => [...document.querySelectorAll<HTMLElement>('.pc-open')].map((element) => element.dataset.slug);
-const pressEscape = () => document.body.dispatchEvent(
-  new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-);
 const settle = () => flushAsyncWork(30);
 
 describe('point-cloud projects', () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: ReturnType<typeof stubDetailFetch>;
   beforeEach(() => {
-    fetchMock = vi.fn(async () => ({ ok: true, text: async () => PLAIN_DETAIL_HTML }));
-    vi.stubGlobal('fetch', fetchMock);
+    fetchMock = stubDetailFetch();
   });
   afterEach(() => projects.destroy());
 
   it('opens a card in place, hydrated, and closes it with Escape', async () => {
     setUp();
-    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
+    clickCard('one');
     await settle();
     expect(openSlugs()).toEqual(['one']);
-    expect(window.location.pathname).toBe('/test/one');
+    expect(window.location.pathname).toBe('/one');
     expect(item('one').querySelector('.html-block-sandbox[data-html-b64]')).toBeNull();
 
     pressEscape();
     await settle();
     expect(openSlugs()).toEqual([]);
-    expect(window.location.pathname).toBe('/test');
+    expect(window.location.pathname).toBe('/');
     expect(item('one').querySelector('.pc-project-details')!.childElementCount).toBe(0);
   });
 
   it('leaves Escape to whatever handled it first, and to the editor', async () => {
-    setUp('/test/one');
+    setUp('/one');
     await settle();
     const lightbox = (event: Event) => event.preventDefault();
     document.body.addEventListener('keydown', lightbox);
@@ -85,35 +65,33 @@ describe('point-cloud projects', () => {
     setUp();
     let respond = (): void => {};
     fetchMock.mockImplementationOnce(() => new Promise((resolve) => {
-      respond = () => resolve({ ok: true, text: async () => PLAIN_DETAIL_HTML });
+      respond = () => resolve({ ok: true, text: async () => '<section class="project-content"></section>' });
     }));
-    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
+    clickCard('one');
     await settle();
     expect(projects.getOpenProjectSlug()).toBe('one');
 
-    window.history.replaceState(null, '', '/test/two');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    navigateTo('/two');
     respond();
     await settle();
     expect(openSlugs()).toEqual(['two']);
-    expect(window.location.pathname).toBe('/test/two');
+    expect(window.location.pathname).toBe('/two');
 
-    window.history.replaceState(null, '', '/test');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    navigateTo('/');
     await settle();
     expect(openSlugs()).toEqual([]);
   });
 
   it('marks a prefetch, and asks for the counted fragment once the project opens', async () => {
     setUp();
-    const urls = () => fetchMock.mock.calls.map(([url]) => new URL(url as string).search);
+    const urls = () => fetchMock.mock.calls.filter(([url]) => url.includes('_partial')).map(([url]) => new URL(url).search);
     const link = item('one').querySelector<HTMLElement>('.pc-card-link')!;
     link.dispatchEvent(new Event('pointerover', { bubbles: true }));
     link.dispatchEvent(new Event('pointerover', { bubbles: true }));
     await settle();
     expect(urls()).toEqual(['?_partial=1&_prefetch=1']);
 
-    link.click();
+    clickCard('one');
     await settle();
     expect(openSlugs()).toEqual(['one']);
     expect(urls()).toEqual(['?_partial=1&_prefetch=1', '?_partial=1']);
@@ -123,10 +101,10 @@ describe('point-cloud projects', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     fetchMock.mockImplementation(async () => ({ ok: false, status: 500 }));
     setUp();
-    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
+    clickCard('one');
     await settle();
     expect(openSlugs()).toEqual([]);
-    expect(window.location.pathname).toBe('/test');
+    expect(window.location.pathname).toBe('/');
   });
 
   it('leaves a click with a modifier key to the browser, which opens a new tab', async () => {
@@ -139,30 +117,126 @@ describe('point-cloud projects', () => {
   });
 
   it('tells the editor which project is open once it is ready, and follows a rename', async () => {
-    setUp('/test/one');
+    setUp('/one');
     expect(projects.getOpenProjectSlug()).toBe('one');
     expect(await projects.waitForProjectReady('one')).toBe('one');
     expect(await projects.waitForProjectReady('two')).toBeNull();
     projects.renameProjectSlug('uno');
-    expect(window.location.pathname).toBe('/test/uno');
+    expect(window.location.pathname).toBe('/uno');
   });
 
   it('holds the page while it is being edited, whatever history does', async () => {
-    setUp('/test/one');
+    setUp('/one');
     await settle();
     document.body.classList.add('editing');
-    window.history.replaceState(null, '', '/test');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    navigateTo('/');
+    await settle();
+    expect(openSlugs()).toEqual(['one']);
+    expect(window.location.pathname).toBe('/one');
+    expect(new URLSearchParams(window.location.search).has('edit')).toBe(true);
+
+    projects.renameProjectSlug('uno');
+    navigateTo('/');
     await settle();
     document.body.classList.remove('editing');
+    expect(window.location.pathname).toBe('/uno');
+  });
+
+  it('lands on the heading a URL names, and moves between headings without fetching again', async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const headings = () => scrolled.mock.contexts.map((element) => (element as HTMLElement).id);
+    setUp('/one#section-one');
+    await settle();
+    expect(headings()).toContain('section-one');
+
+    navigateTo('/one#section-two');
+    await settle();
+    expect(headings()).toContain('section-two');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Back and opens again on Forward from what it fetched, without touching history', async () => {
+    setUp();
+    clickCard('one');
+    await settle();
+    const pushed = vi.spyOn(window.history, 'pushState');
+    navigateTo('/');
+    await settle();
+    expect(openSlugs()).toEqual([]);
+    expect(await projects.waitForProjectReady('one')).toBeNull();
+
+    navigateTo('/one');
+    await settle();
     expect(openSlugs()).toEqual(['one']);
-    expect(window.location.pathname).toBe('/test/one');
-    expect(new URLSearchParams(window.location.search).has('edit')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(pushed).not.toHaveBeenCalled();
+  });
+
+  describe('the hero video', () => {
+    const networkError = { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError' };
+    const slot = () => item('one').querySelector('.pc-hero-slot')!;
+
+    beforeEach(() => {
+      FakeHls.instances = [];
+      vi.stubGlobal('Hls', FakeHls);
+      stubDetailFetch(FULL_DETAIL_HTML);
+    });
+    afterEach(() => {
+      FakeHls.manifestLoads = true;
+    });
+
+    it('shows once it has a frame, and is torn down on closing', async () => {
+      setUp('/one');
+      await settle();
+      const video = slot().querySelector('video')!;
+      expect(slot().classList).not.toContain('video-visible');
+
+      Object.defineProperties(video, {
+        readyState: { configurable: true, value: 2 },
+        videoWidth: { configurable: true, value: 1280 },
+        videoHeight: { configurable: true, value: 720 },
+      });
+      video.dispatchEvent(new Event('loadeddata'));
+      await vi.waitFor(() => expect(slot().classList).toContain('video-visible'));
+
+      pressEscape();
+      await settle();
+      expect(FakeHls.instances[0]!.destroyed).toBe(true);
+      expect(slot().childElementCount).toBe(0);
+    });
+
+    it('is given up after three recoveries in a row, and the project stays open', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      FakeHls.manifestLoads = false;
+      setUp('/one');
+      await settle();
+      const hls = FakeHls.instances[0]!;
+      for (let attempt = 0; attempt < 3; attempt += 1) hls.emit(FakeHls.Events.ERROR, networkError);
+      expect([hls.startLoads, hls.destroyed]).toEqual([3, false]);
+
+      hls.emit(FakeHls.Events.ERROR, networkError);
+      await settle();
+      expect([hls.startLoads, hls.destroyed]).toEqual([3, true]);
+      expect(openSlugs()).toEqual(['one']);
+      expect(slot().classList).not.toContain('video-visible');
+    });
+
+    it('gets fresh recoveries once a fragment has loaded, also after it has started', async () => {
+      setUp('/one');
+      await settle();
+      const hls = FakeHls.instances[0]!;
+      for (let attempt = 0; attempt < 3; attempt += 1) hls.emit(FakeHls.Events.ERROR, networkError);
+      hls.emit(FakeHls.Events.FRAG_LOADED);
+      for (let attempt = 0; attempt < 3; attempt += 1) hls.emit(FakeHls.Events.ERROR, networkError);
+      expect([hls.startLoads, hls.destroyed]).toEqual([6, false]);
+      hls.emit(FakeHls.Events.ERROR, networkError);
+      expect([hls.startLoads, hls.destroyed]).toEqual([6, true]);
+    });
   });
 
   it('moves focus without a ring, until someone reaches for the keyboard', async () => {
     setUp();
-    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
+    clickCard('one');
     await settle();
     const closeButton = item('one').querySelector('.pc-close-project')!;
     expect(document.activeElement).toBe(closeButton);
@@ -186,9 +260,9 @@ describe('point-cloud projects', () => {
       const compact = document.querySelector('.pc-single-project-compact') !== null;
       return new DOMRect(0, (compact ? 0 : cardTop) - window.scrollY, 300, 200);
     });
-    setUp('/test', { reducedMotion: false });
+    setUp('/', { reducedMotion: false });
     window.scrollY = 700;
-    item('one').querySelector<HTMLElement>('.pc-card-link')!.click();
+    clickCard('one');
 
     // No frame has passed: the project has its place, the neighbour is held in its own, and the card flies from where it was.
     expect(window.scrollY).toBe(0);
@@ -209,6 +283,18 @@ describe('point-cloud projects', () => {
     expect(document.querySelectorAll('.pc-pinned, .transition-overlay, .pc-thumb-placeholder')).toHaveLength(0);
     vi.restoreAllMocks();
     window.scrollY = 0;
+  });
+});
+
+describe('posters', () => {
+  it('stay out of the page until a cloud cannot come, as without WebGL', () => {
+    const scene = new PointCloudScene(mountHomepage());
+    expect(document.querySelector('.pc-poster')).toBeNull();
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    scene.init(document.querySelector('canvas')!);
+    expect(document.querySelectorAll('.pc-thumbnail-container > .pc-poster')).toHaveLength(2);
+    scene.projects.destroy();
   });
 });
 

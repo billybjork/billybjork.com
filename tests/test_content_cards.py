@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 
-from cms.projects import ProjectInfo, ProjectVideo
+from cms.projects import ProjectInfo, ProjectVideo, load_all_projects
+from tests.support import managed_test_app
 
 
 class ProjectCardTests(unittest.TestCase):
@@ -21,7 +23,6 @@ class ProjectCardTests(unittest.TestCase):
         ).to_card()
 
         self.assertAlmostEqual(card.hero_aspect_ratio or 0, 1216 / 2160)
-        self.assertAlmostEqual(card.sprite_aspect_ratio or 0, 320 / 180)
 
     def test_thumbnail_falls_back_to_the_sprite_shape_without_video_dimensions(self) -> None:
         card = ProjectInfo(
@@ -33,20 +34,17 @@ class ProjectCardTests(unittest.TestCase):
 
         self.assertAlmostEqual(card.hero_aspect_ratio or 0, 320 / 240)
 
-    def test_sprite_url_alone_gets_default_layout_without_inventing_frame_size(self) -> None:
-        card = ProjectInfo(
-            slug="sprite-url-only",
-            video=ProjectVideo(sprite_sheet="https://example.com/sprite.jpg"),
-        ).to_card()
 
-        self.assertTrue(card.has_sprite_animation)
-        self.assertEqual((card.frames, card.columns, card.rows), (60, 5, 12))
-        self.assertIsNone(card.sprite_aspect_ratio)
-
-    def test_no_sprite_means_no_animation(self) -> None:
-        card = ProjectInfo(slug="plain").to_card()
-        self.assertFalse(card.has_sprite_animation)
-        self.assertIsNone(card.frames)
+class ProjectOrderTests(unittest.TestCase):
+    def test_same_day_projects_keep_one_order_however_the_disk_lists_them(self) -> None:
+        with managed_test_app() as app:
+            source = app.project_file.read_text(encoding="utf-8")
+            for slug in ("b", "a"):
+                (app.projects_dir / f"{slug}.md").write_text(source, encoding="utf-8")
+            files = sorted(app.projects_dir.glob("*.md"))
+            for listed in (files, files[::-1]):
+                with patch("pathlib.Path.glob", return_value=listed):
+                    self.assertEqual([project.slug for project in load_all_projects()], ["a", "b", "sample-project"])
 
 
 if __name__ == "__main__":

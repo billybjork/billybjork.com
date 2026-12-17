@@ -131,22 +131,20 @@ export function installHarness(): EditorHarness {
 }
 
 export function mountProjectPage(slug: string = PROJECT.slug): void {
-  window.history.replaceState({ homepage: true, slug }, '', `http://localhost/${slug}`);
+  window.history.replaceState({ slug }, '', `http://localhost/${slug}`);
   document.body.innerHTML = `
     <header id="main-header"><h1><a href="/" class="site-title">Billy Bjork</a></h1><nav></nav></header>
-    <section id="homepage-detail-scene">
-      <div class="homepage-detail-scroll">
-        <div class="homepage-detail-header">
-          <h2 class="homepage-detail-title">Sample Project</h2>
-          <div class="homepage-detail-date">Jan 2024</div>
-        </div>
-        <div class="homepage-detail-actions edit-buttons">
-          <button type="button" data-homepage-edit-project>Edit</button>
-        </div>
-        <div class="video-container"><video></video></div>
-        <section id="homepage-detail-content"><div class="project-content"><p>Rendered</p></div></section>
+    <article class="pc-project pc-open">
+      <div class="pc-stage-toolbar edit-buttons">
+        <button type="button" data-homepage-edit-project>Edit</button>
       </div>
-    </section>
+      <section class="pc-hero-slot"><div class="video-container"><video></video></div></section>
+      <header class="pc-project-header">
+        <h2 class="pc-project-title">Sample Project</h2>
+        <time class="pc-project-meta">Jan 2024</time>
+      </header>
+      <section class="pc-project-details"><div class="project-content"><p>Rendered</p></div></section>
+    </article>
   `;
 }
 
@@ -158,7 +156,7 @@ export function mountAboutPage(): void {
   `;
 }
 
-/** Stands in for homepage.js, which on a real page has registered before edit.js runs. */
+/** Stands in for point-cloud.js, which on a real page has registered before edit.js runs. */
 export function registerRuntime(openSlug: string | null): HomepageRuntimeApi {
   const runtime = {
     getOpenProjectSlug: vi.fn(() => openSlug),

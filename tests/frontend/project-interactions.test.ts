@@ -1,18 +1,16 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { initProjectInteractions } from '../../static/ts/project/interactions';
-import { createHomepageFixture, flushAsyncWork, isDetailOpen, stubDetailFetch } from './homepage-fixture';
-
-function pressEscape(): void {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-}
+import type { ProjectTransitions } from '../../static/ts/point-cloud/projects';
+import { flushAsyncWork, openHomepage, openSlugs, pressEscape, stubDetailFetch } from './homepage-fixture';
 
 const DETAIL_WITH_IMAGE = '<section class="project-content"><img id="shot" src="/shot.webp" alt=""><a id="jump" href="#later">Later</a><h2 id="later">Later</h2></section>';
 
-async function openDetail(fixture: ReturnType<typeof createHomepageFixture>): Promise<void> {
-  fixture.controller.init();
-  fixture.openButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+async function openProject(): Promise<ProjectTransitions> {
+  stubDetailFetch(DETAIL_WITH_IMAGE);
+  const projects = openHomepage('/one');
   await flushAsyncWork();
+  return projects;
 }
 
 beforeAll(() => {
@@ -23,11 +21,9 @@ afterEach(() => {
   document.querySelector('.image-lightbox')?.dispatchEvent(new Event('transitionend'));
 });
 
-describe('project interactions on an open detail', () => {
-  it('Escape closes the lightbox first and leaves the detail open; the next Escape closes the detail', async () => {
-    stubDetailFetch(DETAIL_WITH_IMAGE);
-    const fixture = createHomepageFixture();
-    await openDetail(fixture);
+describe('project interactions on an open project', () => {
+  it('Escape closes the lightbox first and leaves the project open; the next Escape closes the project', async () => {
+    const projects = await openProject();
 
     document.getElementById('shot')?.click();
     const overlay = document.querySelector('.image-lightbox');
@@ -37,40 +33,36 @@ describe('project interactions on an open detail', () => {
     await flushAsyncWork();
     overlay?.dispatchEvent(new Event('transitionend'));
     expect(document.querySelector('.image-lightbox')).toBeNull();
-    expect(isDetailOpen(fixture.detailScene)).toBe(true);
-    expect(window.location.pathname).toBe('/project-one');
+    expect(openSlugs()).toEqual(['one']);
+    expect(window.location.pathname).toBe('/one');
 
     pressEscape();
     await flushAsyncWork();
-    expect(isDetailOpen(fixture.detailScene)).toBe(false);
+    expect(openSlugs()).toEqual([]);
 
-    fixture.controller.destroy();
+    projects.destroy();
   });
 
   it('leaves Escape to the editor while editing', async () => {
-    stubDetailFetch(DETAIL_WITH_IMAGE);
-    const fixture = createHomepageFixture();
-    await openDetail(fixture);
+    const projects = await openProject();
     document.body.classList.add('editing');
 
     pressEscape();
     await flushAsyncWork();
 
-    expect(isDetailOpen(fixture.detailScene)).toBe(true);
-    fixture.controller.destroy();
+    expect(openSlugs()).toEqual(['one']);
+    projects.destroy();
   });
 
   it('follows an in-page link to its target and records it in the URL', async () => {
-    stubDetailFetch(DETAIL_WITH_IMAGE);
-    const fixture = createHomepageFixture();
-    await openDetail(fixture);
+    const projects = await openProject();
     const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
 
     document.getElementById('jump')?.click();
 
     expect(window.location.hash).toBe('#later');
     expect(scrollSpy.mock.contexts).toContain(document.getElementById('later'));
-    fixture.controller.destroy();
+    projects.destroy();
   });
 
   it('copies the share link and confirms it', async () => {

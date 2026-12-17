@@ -390,17 +390,6 @@
    Inline Settings (project edit mode)
    ======================================== */
 
-.homepage-detail-header.edit-project-header-active {
-    cursor: default;
-    transform: none;
-}
-
-.homepage-detail-header.edit-project-header-active .homepage-detail-title,
-.homepage-detail-header.edit-project-header-active .homepage-detail-date {
-    transform: none;
-    max-width: 100%;
-}
-
 .edit-project-header-name-input,
 .edit-project-header-date-input {
     width: 100%;

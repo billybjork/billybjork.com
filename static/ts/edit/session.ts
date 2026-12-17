@@ -27,8 +27,7 @@ function setEditQuery(editing: boolean): void {
 function startSession(page: PageAdapter, content: HTMLElement, loaded: LoadedContent): void {
   const sessionListeners = new AbortController();
   const { signal } = sessionListeners;
-  const scrollContainer = page.scrollContainer();
-  const scrollAnchors = createScrollAnchors(scrollContainer);
+  const scrollAnchors = createScrollAnchors();
   const restoreReaderPosition = scrollAnchors.captureModeSwitch(content);
 
   const editorRoot = document.createElement('div');
@@ -65,7 +64,7 @@ function startSession(page: PageAdapter, content: HTMLElement, loaded: LoadedCon
   };
 
   const reloadOutOfEditor = (): void => {
-    persistScrollForNavigation(scrollContainer);
+    persistScrollForNavigation();
     leave(() => window.location.reload());
   };
 

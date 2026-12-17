@@ -111,18 +111,22 @@ class AppRoutesIntegrationTests(unittest.TestCase):
                 app.project_file.read_text(encoding="utf-8"),
             )
 
-    def test_homepage_list_shows_project_title_and_date(self) -> None:
+    def test_homepage_lists_every_project_as_a_link_with_its_title_and_date(self) -> None:
         with managed_test_app() as app:
-            response = app.client.get("/")
-            self.assertEqual(response.status_code, 200)
-            self.assertIn(
-                '<time class="homepage-card-date">January, 2024</time>',
-                response.text,
-            )
-            self.assertIn(
-                '<h2 class="homepage-card-title">Sample Project</h2>',
-                response.text,
-            )
+            self._add_draft(app)
+            page = BeautifulSoup(app.client.get("/").text, "html.parser")
+            links = {link["href"]: link.get_text(strip=True) for link in page.select(".pc-card-link")}
+            self.assertEqual(links, {"/sample-project": "Sample Project"})
+            self.assertEqual(page.select_one(".pc-project-title").get_text(), "Sample Project")
+            self.assertEqual(page.select_one(".pc-project-meta").get_text(), "January, 2024")
+            self.assertIsNone(page.select_one(".pc-opening"))
+
+    def test_project_page_is_the_homepage_opening_that_project(self) -> None:
+        with managed_test_app() as app:
+            page = BeautifulSoup(app.client.get("/sample-project").text, "html.parser")
+            self.assertIsNotNone(page.select_one(".pc-opening"))
+            self.assertIn("Sample Project", page.select_one('meta[property="og:title"]')["content"])
+            self.assertEqual(app.client.get("/missing").status_code, 404)
 
     def test_public_about_page_renders_seeded_content(self) -> None:
         with managed_test_app() as app:
@@ -143,46 +147,26 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             app.client.get("/sample-project?_partial=1")
             self.assertEqual(views(), 1)
 
-    def test_point_cloud_page_inlines_sprite_metadata_and_keeps_its_controls_to_editors(self) -> None:
+    def test_only_a_project_without_a_cloud_shows_its_poster_to_a_browser_running_script(self) -> None:
         with managed_test_app() as app:
             base_url = "https://media.test/images/rgbd/surf/1700000000"
+            poster = "https://media.test/surf.webp"
             (app.projects_dir / "surf.md").write_text(
-                "---\nname: Surf\nslug: surf\ndate: 2024-01-15\nvideo:\n  rgbd:\n"
+                f"---\nname: Surf\nslug: surf\ndate: 2024-01-15\nvideo:\n  thumbnail: {poster}\n  rgbd:\n"
                 f"    base_url: {base_url}\n    frames: 30\n    columns: 5\n    sizes: [640x480, 320x240]\n---\n\nBody\n",
                 encoding="utf-8",
             )
-            page = BeautifulSoup(app.client.get("/test").text, "html.parser")
-            rgbd = json.loads(page.select_one('[data-slug="surf"]')["data-rgbd"])
+            page = BeautifulSoup(app.client.get("/").text, "html.parser")
+            surf = page.select_one('[data-slug="surf"]')
+            rgbd = json.loads(surf["data-rgbd"])
             self.assertEqual(rgbd["base_url"], base_url)
             self.assertEqual(rgbd["resolutions"].keys(), {"640x480", "320x240"})
-            self.assertFalse(page.select_one('[data-slug="sample-project"]').has_attr("data-rgbd"))
+            self.assertEqual(surf.select_one("noscript > .pc-poster")["src"], poster)
+            self.assertEqual(len(surf.select(".pc-poster")), 1)
 
-            self.assertIsNone(page.select_one("#controls-panel"))
-            self.assertIn('id="controls-panel"', app.client.get("/test?controls=1").text)
-            self.assertNotIn("build/edit.js", app.client.get("/test").text)
-            app.login()
-            self.assertIn('id="controls-panel"', app.client.get("/test").text)
-
-    def test_point_cloud_page_lists_every_project_as_a_link_and_opens_the_one_the_url_names(self) -> None:
-        with managed_test_app() as app:
-            self._add_draft(app)
-            page = BeautifulSoup(app.client.get("/test").text, "html.parser")
-            links = {link["href"]: link.get_text(strip=True) for link in page.select(".pc-card-link")}
-            self.assertEqual(links, {"/test/sample-project": "Sample Project"})
-            self.assertIsNone(page.select_one(".pc-opening"))
-
-            opening = BeautifulSoup(app.client.get("/test/sample-project").text, "html.parser")
-            self.assertIsNotNone(opening.select_one(".pc-opening"))
-            self.assertIn("Sample Project", opening.select_one('meta[property="og:title"]')["content"])
-
-            self.assertEqual(app.client.get("/test/missing").status_code, 404)
-            self.assertEqual(app.client.get("/test/secret-draft").status_code, 404)
-            app.login()
-            draft = app.client.get("/test/secret-draft")
-            self.assertIn('data-slug="secret-draft"', draft.text)
-            self.assertEqual(draft.headers["cache-control"], "private, no-store")
-            self.assertNotIn('data-slug="secret-draft"', app.client.get("/test").text)
-            self.assertIn('data-slug="secret-draft"', app.client.get("/test?show_drafts=true").text)
+            plain = page.select_one('[data-slug="sample-project"]')
+            self.assertFalse(plain.has_attr("data-rgbd"))
+            self.assertIsNotNone(plain.select_one(".pc-thumbnail-container > .pc-poster"))
 
     def _add_draft(self, app) -> None:
         (app.projects_dir / "secret-draft.md").write_text(
@@ -203,8 +187,9 @@ class AppRoutesIntegrationTests(unittest.TestCase):
 
             page = app.client.get("/secret-draft")
             self.assertEqual(page.status_code, 200)
-            self.assertIn('data-open-project="secret-draft"', page.text)
-            self.assertNotIn('data-open-project="secret-draft"', app.client.get("/").text)
+            self.assertIn('data-slug="secret-draft"', page.text)
+            self.assertNotIn('data-slug="secret-draft"', app.client.get("/").text)
+            self.assertIn('data-slug="secret-draft"', app.client.get("/?show_drafts=true").text)
 
             fragment = app.client.get("/secret-draft?_partial=1")
             self.assertEqual(fragment.status_code, 200)
@@ -214,7 +199,7 @@ class AppRoutesIntegrationTests(unittest.TestCase):
         with managed_test_app() as app:
             app.login()
             page = app.client.get("/sample-project?show_drafts=true")
-            self.assertIn('data-open-project="sample-project"', page.text)
+            self.assertIn('data-slug="sample-project"', page.text)
 
     def test_pages_are_cached_publicly_only_for_the_public(self) -> None:
         with managed_test_app() as app:

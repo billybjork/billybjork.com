@@ -1,4 +1,5 @@
 import { isEditingActive } from '../core/edit-state';
+import { projectSlugFromPath } from '../core/project-path';
 import type { HomepageRuntimeApi } from '../core/runtime-registry';
 import { cleanupProjectDetail, hydrateProjectDetail, prepareHeroVideo } from '../project/detail-runtime';
 import { scrollToHashTarget } from '../project/hash-scroll';
@@ -8,7 +9,7 @@ import { ContainerFlight } from './flight';
 import { jumpTo, pinOnScreen } from './layout';
 import type { Rect } from './thumbnail';
 import { waitFor } from './tween';
-import { projectSlugFromSceneUrl, sceneUrl, writeSceneUrl } from './url';
+import { sceneUrl, writeSceneUrl } from './url';
 
 const OPEN_MS = 640;
 const CLOSE_MS = 480;
@@ -28,7 +29,7 @@ const FIRST_PAINT_TIMEOUT_MS = 200;
 const SCATTERED = { coherence: -0.4, scatterBackBias: 0.75, zPush: -18, scatterDepthBoost: 0.65, opacity: 0 } as const;
 
 export interface SceneLink {
-  settings(): { transitionCurve: number };
+  settings: { transitionCurve: number };
   reducedMotion(): boolean;
   /** Card boxes are changing for reasons the observers won't report; measure every frame for a while. */
   trackLayout(durationMs: number): void;
@@ -52,7 +53,6 @@ export class ProjectTransitions implements HomepageRuntimeApi {
   private readonly cards: Map<string, Card>;
   private readonly details = new DetailLoader();
   private readonly flight: ContainerFlight;
-  private readonly basePath: string;
   /** The project that is open, opening, or not yet fully closed. */
   private active: Card | null = null;
   private running: Promise<void> | null = null;
@@ -70,7 +70,6 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     private readonly link: SceneLink
   ) {
     this.cards = new Map(cards.map((card) => [card.slug, card]));
-    this.basePath = listScene.dataset.basePath ?? '';
     this.flight = new ContainerFlight(() => link.trackLayout(200));
   }
 
@@ -116,11 +115,11 @@ export class ProjectTransitions implements HomepageRuntimeApi {
 
   renameProjectSlug(nextSlug: string): void {
     this.renamedSlug = nextSlug;
-    writeSceneUrl('replace', nextSlug, this.basePath);
+    writeSceneUrl('replace', nextSlug);
   }
 
   private cardInUrl(): Card | null {
-    const slug = projectSlugFromSceneUrl(window.location.href, this.basePath);
+    const slug = projectSlugFromPath(window.location.pathname);
     return (slug && this.cards.get(slug)) || null;
   }
 
@@ -173,7 +172,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     if (isEditingActive()) {
       const editing = this.renamedSlug ?? this.active?.slug;
       if (editing) {
-        const url = new URL(sceneUrl(editing, this.basePath));
+        const url = new URL(sceneUrl(editing));
         url.searchParams.set('edit', '');
         window.history.pushState(null, '', url.toString());
       }
@@ -434,7 +433,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
   }
 
   private writeHistory(mode: TransitionOptions['history'], slug: string | null): void {
-    if (mode !== 'none') writeSceneUrl(mode, slug, this.basePath);
+    if (mode !== 'none') writeSceneUrl(mode, slug);
   }
 
   private mountDetails(card: Card, html: string): HTMLVideoElement | null {
@@ -485,7 +484,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
 
   /** What a card's place in the viewport gives it once nothing drives it. */
   private restingCoherence({ thumbnail, container }: Card): number {
-    return thumbnail.coherenceAt(this.flight.homeRect(container), this.link.settings().transitionCurve);
+    return thumbnail.coherenceAt(this.flight.homeRect(container), this.link.settings.transitionCurve);
   }
 
   private others(card: Card): Card[] {

@@ -1,5 +1,4 @@
-/* Styles for project detail content, wherever it is mounted: the homepage's
-   detail scene and /test. */
+/* Styles for an open project's content. */
 
 /* Spacing comes from the editor's block separators. */
 .project-content > .content-block + .content-block,

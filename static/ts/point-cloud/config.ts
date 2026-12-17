@@ -1,33 +1,33 @@
-/** What the controls panel can change. "Edge" values apply far from the viewport's centre, "center" ones at it. */
+/** How the clouds look and move. "Edge" values apply far from the viewport's centre, "center" ones at it. */
 export interface Settings {
   /** Points per texel of the reference frame along each axis; 1 is one point per texel. */
-  pointDensity: number;
+  readonly pointDensity: number;
   /** In units of POINT_SIZE_UNIT_PX, whatever the card's size. Unused where `pointOverlap` is set. */
-  pointSize: number;
+  readonly pointSize: number;
   /** Above 0, each point is this many times as wide as the gap to the next, so a small card keeps its texture. */
-  pointOverlap: number;
+  readonly pointOverlap: number;
   /** Points this close in depth blend instead of hiding each other. Above 0, smooth surfaces show no contours. */
-  blendDepth: number;
-  maxPixelRatio: number;
-  depthAmount: number;
-  depthAmountCenter: number;
-  tiltRange: number;
-  mouseParallax: number;
-  edgeScatter: number;
-  edgeScatterCenter: number;
-  edgeThreshold: number;
-  opacity: number;
-  opacityEdge: number;
+  readonly blendDepth: number;
+  readonly maxPixelRatio: number;
+  readonly depthAmount: number;
+  readonly depthAmountCenter: number;
+  readonly tiltRange: number;
+  readonly mouseParallax: number;
+  readonly edgeScatter: number;
+  readonly edgeScatterCenter: number;
+  readonly edgeThreshold: number;
+  readonly opacity: number;
+  readonly opacityEdge: number;
   /** Below 1 widens the coherent zone around the centre, above 1 narrows it. */
-  transitionCurve: number;
-  ambientWaveStrength: number;
-  ambientWaveFrequency: number;
-  ambientWaveSpeed: number;
-  ambientWaveDepthInfluence: number;
-  ambientWaveLateral: number;
+  readonly transitionCurve: number;
+  readonly ambientWaveStrength: number;
+  readonly ambientWaveFrequency: number;
+  readonly ambientWaveSpeed: number;
+  readonly ambientWaveDepthInfluence: number;
+  readonly ambientWaveLateral: number;
 }
 
-export const DEFAULT_SETTINGS: Readonly<Settings> = {
+const DEFAULT_SETTINGS: Settings = {
   pointDensity: 0.4,
   pointSize: 1.5,
   pointOverlap: 0,

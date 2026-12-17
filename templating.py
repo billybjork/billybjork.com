@@ -27,12 +27,6 @@ def static_url(request, path: str) -> str:
     return versioned_url(str(request.url_for("static", path=normalized)), _STATIC_ROOT / normalized)
 
 
-def build_templates(*extra_dirs: Path) -> Jinja2Templates:
-    """Jinja environment over templates/; `extra_dirs` take precedence, for self-contained features."""
-    templates = Jinja2Templates(directory=[*extra_dirs, SRC_DIR / "templates"])
-    templates.env.globals["static_url"] = static_url
-    templates.env.globals["current_year"] = lambda: datetime.now().year
-    return templates
-
-
-templates = build_templates()
+templates = Jinja2Templates(directory=SRC_DIR / "templates")
+templates.env.globals["static_url"] = static_url
+templates.env.globals["current_year"] = lambda: datetime.now().year

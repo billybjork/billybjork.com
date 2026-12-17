@@ -16,7 +16,6 @@ import analytics
 from cms import sync as content_sync
 from cms.paths import set_content_paths
 from config import SRC_DIR, AppSettings
-from experiments import point_cloud
 from media import hero_sessions
 from middleware.cache_control import CacheControlMiddleware
 from middleware.forwarded_proto import ForwardedProtoMiddleware
@@ -74,7 +73,6 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(CacheControlMiddleware)
 
-    point_cloud.install(app)
     app.mount("/static", StaticFiles(directory=SRC_DIR / "static"), name="static")
 
     app.include_router(auth.router)

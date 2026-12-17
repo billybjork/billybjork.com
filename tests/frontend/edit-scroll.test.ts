@@ -34,19 +34,9 @@ function placeAt(element: Element, top: number): void {
   element.getBoundingClientRect = () => ({ top, bottom: top + 100, left: 0, right: 0, width: 0, height: 100, x: 0, y: top, toJSON: () => ({}) });
 }
 
-/** The detail scene's scroller, as the page lays it out: it has its own extent and position. */
-function scroller(scrollTop = 500): HTMLElement {
-  const element = document.querySelector<HTMLElement>('.homepage-detail-scroll')!;
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 5000 });
-  Object.defineProperty(element, 'clientHeight', { configurable: true, value: 800 });
-  Object.defineProperty(element, 'scrollTop', { configurable: true, writable: true, value: scrollTop });
-  return element;
-}
-
 describe('leaving the editor', () => {
-  it('remembers the block at the top of the scroller, and the scroller\'s own position', async () => {
+  it('remembers the block at the top of the window, and the window\'s position', async () => {
     await openProjectEditor(harness, 'One\n\n<!-- block -->\n\nTwo');
-    scroller(500);
     placeAt(blockWrappers()[0]!, -300);
     placeAt(blockWrappers()[1]!, -40);
     blockWrappers()[0]!.getBoundingClientRect = () => ({ top: -300, bottom: -200 }) as DOMRect;
@@ -56,13 +46,13 @@ describe('leaving the editor', () => {
 
     expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY)!)).toMatchObject({
       pathname: '/sample-project',
-      scrollTop: 500,
+      scrollTop: 7,
       anchorIndex: 1,
       anchorTop: -40,
     });
   });
 
-  it('remembers the window\'s position on the about page, which has no scroller', async () => {
+  it('remembers the window\'s position on the about page', async () => {
     await openAboutEditor(harness, 'One');
     toolbarButton('save').click();
     await vi.advanceTimersByTimeAsync(0);
@@ -92,18 +82,11 @@ describe('while editing', () => {
     }
   }
 
-  it('holds a block still by moving the scroller, never the window', async () => {
-    await openProjectEditor(harness, 'One\n\n<!-- block -->\n\nTwo');
-    const element = scroller(500);
-
-    await insertBlockThatPushesContentDown();
-
-    expect(element.scrollTop).toBe(620);
-    expect(window.scrollTo).not.toHaveBeenCalled();
-  });
-
-  it('holds the about page still with the window', async () => {
-    await openAboutEditor(harness, 'One');
+  it.each([
+    ['a project', openProjectEditor],
+    ['the about page', openAboutEditor],
+  ])('holds a block of %s still by moving the window', async (_page, open) => {
+    await open(harness, 'One\n\n<!-- block -->\n\nTwo');
 
     await insertBlockThatPushesContentDown();
 
@@ -128,7 +111,7 @@ describe('coming back after the reload', () => {
   async function restoreInWindow(state: Record<string, unknown>): Promise<void> {
     store(state);
     const { restorePersistedScroll } = await import('../../static/ts/edit/scroll');
-    restorePersistedScroll(null);
+    restorePersistedScroll();
     await vi.advanceTimersByTimeAsync(FRAME_MS);
   }
 
@@ -138,13 +121,12 @@ describe('coming back after the reload', () => {
   }
 
   function mountContent(): HTMLElement[] {
-    document.body.innerHTML = '<section id="homepage-detail-content"><div class="project-content"><div class="content-block"></div><div class="content-block"></div></div></section>';
+    document.body.innerHTML = '<section class="pc-open"><div class="project-content"><div class="content-block"></div><div class="content-block"></div></div></section>';
     return Array.from(document.querySelectorAll<HTMLElement>('.content-block'));
   }
 
-  it('waits for the project to open, then puts the block back inside the scroller', async () => {
+  it('waits for the project to open, then puts the block back', async () => {
     mountProjectPage();
-    const element = scroller(0);
     document.querySelector('.project-content')!.innerHTML = '<div class="content-block"></div><div class="content-block"></div>';
     placeAt(document.querySelectorAll('.content-block')[1]!, 200);
     let opened!: (slug: string) => void;
@@ -156,28 +138,21 @@ describe('coming back after the reload', () => {
     const { init } = await import('../../static/ts/edit/bootstrap');
     init();
     await vi.advanceTimersByTimeAsync(FRAME_MS);
-    expect(element.scrollTop).toBe(0);
+    expect(window.scrollTo).not.toHaveBeenCalled();
 
     opened(PROJECT.slug);
     await vi.advanceTimersByTimeAsync(FRAME_MS);
 
-    expect(element.scrollTop).toBe(240);
-    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(lastWindowTop()).toBe(7 + 240);
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it('keeps a restored position inside the scroller\'s extent', async () => {
-    mountProjectPage();
-    const element = scroller(0);
-    store({ scrollTop: 999999 });
-    const { restorePersistedScroll } = await import('../../static/ts/edit/scroll');
-    restorePersistedScroll(element);
-    await vi.advanceTimersByTimeAsync(FRAME_MS);
-
-    expect(element.scrollTop).toBe(5000 - 800);
+  it('keeps a restored position inside the page', async () => {
+    await restoreInWindow({ scrollTop: 999999 });
+    expect(lastWindowTop()).toBe(10000 - window.innerHeight);
   });
 
-  it('puts the same block back where it was on a page that scrolls the window', async () => {
+  it('puts the same block back where it was', async () => {
     const blocks = mountContent();
     placeAt(blocks[1]!, 200);
     await restoreInWindow({ anchorIndex: 1, anchorTop: -40 });

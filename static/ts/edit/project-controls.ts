@@ -16,12 +16,10 @@ interface ProjectControlsDeps {
 }
 
 export function makeHeaderEditable(scene: HTMLElement, { project, markDirty, setToolbarTitle }: ProjectControlsDeps): void {
-  const header = scene.querySelector<HTMLElement>('.homepage-detail-header, .pc-project-header');
-  const nameEl = scene.querySelector<HTMLElement>('.homepage-detail-title, .pc-project-title');
-  const dateEl = scene.querySelector<HTMLElement>('.homepage-detail-date, .pc-project-meta');
-  if (!header || !nameEl || !dateEl) return;
+  const nameEl = scene.querySelector<HTMLElement>('.pc-project-title');
+  const dateEl = scene.querySelector<HTMLElement>('.pc-project-meta');
+  if (!nameEl || !dateEl) return;
 
-  header.classList.add('edit-project-header-active');
   dateEl.innerHTML = `
     <input type="date" class="edit-project-header-date-input" value="${escapeHtml(project.date || '')}" aria-label="Project date">
   `;

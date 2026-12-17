@@ -1,9 +1,9 @@
 import { isEditingActive } from '../core/edit-state';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { AtlasLoader } from './atlas';
-import { readCards, type Card } from './card';
+import { hidePoster, readCards, showPoster, type Card } from './card';
 import { PointCloud } from './cloud';
-import { CANVAS_OVERSCAN_PX, COLOR_MODES, withoutMotion, type Settings } from './config';
+import { CANVAS_OVERSCAN_PX, COLOR_MODES, settingsForDevice, withoutMotion } from './config';
 import { clamp, ease } from './math';
 import { ProjectTransitions } from './projects';
 import { SharedRenderer } from './renderer';
@@ -24,7 +24,7 @@ const MAX_SPRITE_SPEED = 30;
 const SCROLL_PX_PER_SPRITE_FRAME = 15;
 const SCROLL_SPEED_RATE = 0.35;
 
-/** Not while typing: the header's dialogs and the panel take digits too. */
+/** Not while typing: the header's dialogs take digits too. */
 export function isColorModeKey(event: KeyboardEvent): boolean {
   if (event.key !== '1' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return false;
   return !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'));
@@ -43,16 +43,16 @@ function loadKey(resolution: SpriteResolution, stride: number): string {
 }
 
 /**
- * The page: one renderer drawing every card's cloud. A card shows its poster
- * until its atlas has loaded, and whenever it has none.
+ * The page: one renderer drawing every card's cloud. A card is empty until its
+ * cloud arrives, and shows its poster only if none can.
  */
 export class PointCloudScene {
   private readonly cards: Card[];
   private readonly slots: CloudSlot[];
+  private readonly settings = settingsForDevice();
   readonly projects: ProjectTransitions;
   private renderer: SharedRenderer | null = null;
   private atlases: AtlasLoader | null = null;
-  private drawMs = 0;
   private contextLost = false;
   private reducedMotion = false;
 
@@ -69,13 +69,13 @@ export class PointCloudScene {
   private pointerY = 0;
   private colorMode = 0;
 
-  constructor(listScene: HTMLElement, private readonly settings: Settings) {
+  constructor(listScene: HTMLElement) {
     this.cards = readCards(listScene);
     this.slots = this.cards
       .filter((card) => card.sprite)
       .map((card) => ({ card, loaded: null, request: null, failed: false }));
     this.projects = new ProjectTransitions(listScene, this.cards, {
-      settings: () => this.settings,
+      settings: this.settings,
       reducedMotion: () => this.reducedMotion,
       trackLayout: (durationMs) => this.trackLayout(durationMs),
       redraw: () => this.redraw(),
@@ -96,7 +96,8 @@ export class PointCloudScene {
       this.watchCards();
       this.watchInput();
     } catch (error) {
-      console.warn('No WebGL; the page keeps its posters:', error);
+      console.warn('No WebGL; the page shows its posters:', error);
+      this.slots.forEach(({ card }) => showPoster(card));
     }
 
     this.projects.init();
@@ -104,20 +105,18 @@ export class PointCloudScene {
     this.wake();
   }
 
-  /** A control changed a setting. */
-  applySettings(): void {
-    this.updateResidency();
-    this.wake();
-  }
-
   private watchContext(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('webglcontextlost', () => {
       this.contextLost = true;
-      this.slots.forEach((slot) => this.unload(slot));
+      this.slots.forEach((slot) => {
+        this.unload(slot);
+        showPoster(slot.card);
+      });
     });
     // three has rebuilt its own state by the time this runs; it listens first.
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.slots.forEach(({ card }) => hidePoster(card));
       this.updateResidency();
       this.wake();
     });
@@ -216,13 +215,17 @@ export class PointCloudScene {
       const distance = Math.max(top - viewport, -bottom, 0) / viewport;
       if (distance > UNLOAD_BEYOND) {
         this.unload(slot);
+        if (slot.failed) hidePoster(slot.card);
         slot.failed = false;
       } else if (distance <= LOAD_WITHIN && !slot.failed) {
         const resolution = chooseResolution(slot.card.sprite!, {
           density: this.settings.pointDensity,
           maxTextureSize: renderer.maxTextureSize,
         });
-        if (!resolution) return;
+        if (!resolution) {
+          this.fail(slot, 'no atlas fits this GPU');
+          return;
+        }
         const stride = pointStride(resolution, this.settings.pointDensity);
         if (loadKey(resolution, stride) !== slot.loaded) void this.load(slot, resolution, stride, renderer);
       }
@@ -245,14 +248,19 @@ export class PointCloudScene {
         return;
       }
       slot.card.thumbnail.attachCloud(new PointCloud(atlas, texture), renderer);
-      slot.card.container.classList.add('pc-cloud-ready');
       this.layoutChanged = true;
       this.wake();
     } catch (error) {
       if (request.signal.aborted) return;
-      console.error(`No point cloud for ${slot.card.slug}; it keeps its poster:`, error);
-      slot.failed = true;
+      this.fail(slot, error);
     }
+  }
+
+  /** Until the card has been far away and comes back. */
+  private fail(slot: CloudSlot, reason: unknown): void {
+    console.error(`No point cloud for ${slot.card.slug}; it shows its poster:`, reason);
+    slot.failed = true;
+    showPoster(slot.card);
   }
 
   private unload(slot: CloudSlot): void {
@@ -260,7 +268,6 @@ export class PointCloudScene {
     slot.request = null;
     slot.loaded = null;
     slot.card.thumbnail.detachCloud();
-    slot.card.container.classList.remove('pc-cloud-ready');
   }
 
   private wake(): void {
@@ -288,23 +295,7 @@ export class PointCloudScene {
 
     const drew = this.draw(renderer, now / 1000, deltaSeconds);
     // Nothing on screen: this frame cleared the canvas, and the next waits for something to change.
-    this.drawMs = performance.now() - now;
     if (drew || tracking || renderer.uploads.size > 0) this.frameRequest = requestAnimationFrame((next) => this.onFrame(next));
-  }
-
-  /** For the `?stats=1` readout. */
-  status(): { clouds: number; loaded: number; points: number; uploading: number; canvas: string; drawMs: number } {
-    const thumbnails = this.slots.map(({ card }) => card.thumbnail);
-    const drawn = thumbnails.filter((thumbnail) => thumbnail.isDrawn);
-    const { renderer } = this;
-    return {
-      clouds: drawn.length,
-      loaded: thumbnails.filter((thumbnail) => thumbnail.hasCloud).length,
-      points: drawn.reduce((sum, thumbnail) => sum + thumbnail.pointCount, 0),
-      uploading: renderer?.uploads.size ?? 0,
-      canvas: renderer ? `${renderer.width}x${renderer.height} @${renderer.pixelRatio}` : 'none',
-      drawMs: this.drawMs,
-    };
   }
 
   private coast(deltaSeconds: number): void {

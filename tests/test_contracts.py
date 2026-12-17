@@ -80,6 +80,11 @@ video:
   frame_height: 180
   video_width: 1920
   video_height: 1080
+  rgbd:
+    base_url: https://media.test/images/rgbd/contract/1700000000
+    frames: 30
+    columns: 5
+    sizes: [640x360, 320x180]
 ---
 
 <video src="https://media.test/contract/inline.mp4" loop muted></video>
@@ -124,14 +129,10 @@ class FrontendMarkupTests(unittest.TestCase):
     def test_each_page_loads_its_own_versioned_assets(self) -> None:
         with managed_test_app() as app:
             homepage = app.client.get("/").text
-            self.assertIn("build/homepage.js", homepage)
-            self.assertNotIn("build/point-cloud.js", homepage)
-
-            point_cloud = app.client.get("/test").text
-            self.assertIn("build/point-cloud.js", point_cloud)
-            self.assertIn("build/point-cloud.css", point_cloud)
-            self.assertIn("build/point-cloud-atlas.js", point_cloud)
-            self.assertNotIn("build/homepage.js", point_cloud)
+            self.assertIn("build/point-cloud.js", homepage)
+            self.assertIn("build/point-cloud.css", homepage)
+            self.assertIn("build/point-cloud-atlas.js", homepage)
+            self.assertNotIn("build/edit.js", homepage)
 
             valentine = app.client.get("/will-you-be-my-valentine").text
             self.assertRegex(valentine, r"/static/valentine/valentine\.js\?v=\d+")

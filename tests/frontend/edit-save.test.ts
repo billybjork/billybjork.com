@@ -678,18 +678,18 @@ describe('opening the editor', () => {
     expect(harness.reload).not.toHaveBeenCalled();
   });
 
-  it('hides the project\'s own controls and shows the editing panel above the hero', async () => {
+  it('hides the project\'s own controls and shows the editing panel above the content', async () => {
     await openProjectEditor(harness, 'Hello');
 
     expect(document.querySelector('.edit-buttons')?.classList.contains('edit-controls-hidden')).toBe(true);
-    expect(document.querySelector('.edit-inline-top-controls')?.nextElementSibling?.classList.contains('video-container')).toBe(true);
+    expect(document.querySelector('.edit-inline-top-controls')?.nextElementSibling?.classList.contains('project-content')).toBe(true);
   });
 
   it('marks the URL and the body, and replaces the page content with blocks', async () => {
     await openProjectEditor(harness, 'One\n\n<!-- block -->\n\nTwo');
 
     expect(new URL(window.location.href).searchParams.has('edit')).toBe(true);
-    expect(window.history.state).toMatchObject({ homepage: true, slug: PROJECT.slug });
+    expect(window.history.state).toEqual({ slug: PROJECT.slug });
     expect(document.body.classList.contains('editing')).toBe(true);
     expect(blockWrappers()).toHaveLength(2);
     expect(document.querySelector('.edit-project-name')?.textContent).toBe('Editing: Sample Project');

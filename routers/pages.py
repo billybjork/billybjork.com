@@ -20,7 +20,7 @@ router = APIRouter()
 
 
 def _is_partial_request(request: Request) -> bool:
-    """Both list pages fetch project details as fragments with `_partial`."""
+    """The homepage fetches project details as fragments with `_partial`."""
     return request.query_params.get("_partial") == "1"
 
 
@@ -40,7 +40,7 @@ def _page_context(request: Request) -> dict:
     }
 
 
-def visible_project(request: Request, slug: str) -> ProjectInfo:
+def _visible_project(request: Request, slug: str) -> ProjectInfo:
     """The project, or a 404 for one that does not exist or is a draft this visitor may not see."""
     project = load_project(slug)
     if not project or (project.is_draft and not is_edit_mode(request)):
@@ -48,7 +48,7 @@ def visible_project(request: Request, slug: str) -> ProjectInfo:
     return project
 
 
-def homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> dict:
+def _homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> dict:
     """`opening` is the project the URL names; the page opens it from its card, so it always has one."""
     page = _page_context(request)
     if opening:
@@ -65,7 +65,7 @@ def homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo |
 
 @router.get("/", response_class=HTMLResponse)
 async def read_root(request: Request, show_drafts: bool = Query(False)):
-    return templates.TemplateResponse(request, "index.html", homepage_context(request, show_drafts))
+    return templates.TemplateResponse(request, "index.html", _homepage_context(request, show_drafts))
 
 
 @router.get("/home", include_in_schema=False)
@@ -99,11 +99,11 @@ async def read_project(
     project_slug: str,
     show_drafts: bool = Query(False),
 ):
-    project = visible_project(request, project_slug)
+    project = _visible_project(request, project_slug)
 
     if not _is_partial_request(request):
         return templates.TemplateResponse(
-            request, "index.html", homepage_context(request, show_drafts, opening=project)
+            request, "index.html", _homepage_context(request, show_drafts, opening=project)
         )
 
     # Views count on the fragment only: opening a project, including by direct

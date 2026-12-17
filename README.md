@@ -10,14 +10,13 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | --- | --- |
 | `main.py` | `create_app()`: wiring, startup, error pages |
 | `routers/` | HTTP: `pages` (public site), `media` (`/media/*`), `feed`, `auth`, `admin` (content APIs), `admin_media` (upload and video APIs), `valentine` |
-| `experiments/point_cloud/` | The `/test` point-cloud page: route and templates |
 | `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py` | Who may edit, who is asking, page-view stats, Jinja setup |
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |
 | `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py`, `media/rgbd_format.py` | The bucket and public URLs; settings; the bucket's layout, sprite and point-cloud atlas formats, shared by `cms` and `media` |
 | `tools/` | One-off scripts, and `tools/rgbd/`: the point-cloud atlas pipeline (`just rgbd`) |
-| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `homepage/`, `about/`, `point-cloud/` (`/test`), `edit/`, with `project/` and `core/` shared |
+| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `point-cloud/` (the homepage), `about/`, `edit/`, with `project/` (an open project's content) and `core/` shared |
 
 ## Setup
 
@@ -48,7 +47,7 @@ To move public asset hosts: copy objects preserving keys, set the new base and l
 
 ## Routes
 
-Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment and counts a view, which `&_prefetch=1` suppresses), `/feed.xml`, `/media/*`, `/test` and `/test/{slug}` (the next homepage, with every project; `?controls=1` for the tuning panel), `/will-you-be-my-valentine`.
+Public: `/`, `/me`, `/{slug}` (a project, 404 for a draft unless editing; `?_partial=1` returns just its detail fragment and counts a view, which `&_prefetch=1` suppresses), `/feed.xml`, `/media/*`, `/will-you-be-my-valentine`.
 
 Editing: `/edit/login`, `/edit/logout`, `/api/*` (gated server-side by `edit_auth.require_edit_mode`). `Cmd/Ctrl+E` enters edit mode on project pages and `/me`.
 
@@ -78,7 +77,7 @@ video:
   spriteSheet: https://cdn.example.com/images/sprite-sheets/slug_1700000000_sprite_sheet.jpg
   sprite_start: 12.5 # the range picked in the editor, in seconds
   sprite_duration: 3.0
-  rgbd: # written by the server after a save, or `just rgbd slug --publish`; without it the project shows its still thumbnail
+  rgbd: # written by the server after a save, or `just rgbd slug --publish`; without it the project shows its thumbnail, as it does where its cloud cannot load
     base_url: https://cdn.example.com/images/rgbd/slug/1700000000
     frames: 30
     columns: 5

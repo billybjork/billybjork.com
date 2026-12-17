@@ -8,7 +8,7 @@ import { packAtlas, packedLayout } from '../../static/ts/point-cloud/pack';
 import { anchorShift } from '../../static/ts/point-cloud/renderer';
 import { isColorModeKey } from '../../static/ts/point-cloud/scene';
 import { atlasUrl, chooseResolution, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
-import { projectSlugFromSceneUrl, sceneUrl } from '../../static/ts/point-cloud/url';
+import { sceneUrl } from '../../static/ts/point-cloud/url';
 
 function resolution(width: number) {
   return {
@@ -158,18 +158,11 @@ describe('motion', () => {
 });
 
 describe('scene URLs', () => {
-  it('names a project by path, under whatever base the page has', () => {
-    expect(projectSlugFromSceneUrl('/test/surf?controls=1', '/test')).toBe('surf');
-    expect(projectSlugFromSceneUrl('/surf', '')).toBe('surf');
-    expect(projectSlugFromSceneUrl('/', '')).toBeNull();
-    expect(projectSlugFromSceneUrl('/test/lead-me-home', '/test')).toBe('lead-me-home');
-    expect(projectSlugFromSceneUrl('/test', '/test')).toBeNull();
-    expect(projectSlugFromSceneUrl('/testing/surf', '/test')).toBeNull();
-  });
-
-  it('keeps the panel switch and the drafts view', () => {
-    window.history.replaceState(null, '', '/test?controls=1&show_drafts=true&utm=x');
-    expect(sceneUrl('surf', '/test')).toBe('http://localhost/test/surf?show_drafts=true&controls=1');
+  it('keeps the drafts view, and the heading only of the project the URL names', () => {
+    window.history.replaceState(null, '', '/surf?show_drafts=true&utm=x#waves');
+    expect(sceneUrl('surf')).toBe('http://localhost/surf?show_drafts=true#waves');
+    expect(sceneUrl('lead-me-home')).toBe('http://localhost/lead-me-home?show_drafts=true');
+    expect(sceneUrl(null)).toBe('http://localhost/?show_drafts=true');
   });
 });
 

@@ -20,7 +20,6 @@ from cms.documents import (
 from cms.markdown import html_excerpt, markdown_to_html
 from cms.paths import get_content_paths
 from media.rgbd_format import RgbdSprite
-from media.sprite_format import DEFAULT_SPRITE_COLUMNS, DEFAULT_SPRITE_FRAMES, sprite_rows
 from object_storage import extract_public_asset_urls, rewrite_managed_public_url
 
 # Held from reading a project to writing it back, so a save and the atlas builder cannot undo each other.
@@ -156,18 +155,8 @@ class ProjectCard:
     formatted_date: str
     thumbnail_link: str | None = None
     hls_link: str | None = None
-    sprite_sheet_link: str | None = None
-    frames: int | None = None
-    columns: int | None = None
-    rows: int | None = None
-    sprite_aspect_ratio: float | None = None
     hero_aspect_ratio: float | None = None
     rgbd: RgbdSprite | None = None
-
-    @property
-    def has_sprite_animation(self) -> bool:
-        return bool(self.sprite_sheet_link)
-
 
 
 @dataclass(frozen=True)
@@ -227,27 +216,14 @@ class ProjectInfo:
 
     def to_card(self) -> ProjectCard:
         video = self.video
-        sprite_aspect_ratio = _ratio(video.frame_width, video.frame_height)
-        sprite_fields = {}
-        if video.sprite_sheet:
-            frames = video.frames or DEFAULT_SPRITE_FRAMES
-            columns = video.columns or DEFAULT_SPRITE_COLUMNS
-            sprite_fields = {
-                "sprite_sheet_link": video.sprite_sheet,
-                "frames": frames,
-                "columns": columns,
-                "rows": video.rows or sprite_rows(frames, columns),
-            }
         return ProjectCard(
             slug=self.slug,
             name=self.name,
             formatted_date=self.formatted_date,
             thumbnail_link=video.thumbnail,
             hls_link=video.hls,
-            sprite_aspect_ratio=sprite_aspect_ratio,
-            hero_aspect_ratio=video.aspect_ratio or sprite_aspect_ratio,
+            hero_aspect_ratio=video.aspect_ratio or _ratio(video.frame_width, video.frame_height),
             rgbd=video.rgbd,
-            **sprite_fields,
         )
 
 
@@ -294,7 +270,7 @@ def load_project(slug: str) -> ProjectInfo | None:
 
 
 def load_all_projects(include_drafts: bool = False) -> list[ProjectInfo]:
-    """Pinned first, then newest first."""
+    """Pinned first, then newest first, then by slug: the disk lists files in no order of its own."""
     projects_dir = get_content_paths().projects_dir
     if not projects_dir.exists():
         return []
@@ -307,7 +283,7 @@ def load_all_projects(include_drafts: bool = False) -> list[ProjectInfo]:
 
     return sorted(
         projects,
-        key=lambda project: (not project.pinned, -(project.created_on or date.min).toordinal()),
+        key=lambda project: (not project.pinned, -(project.created_on or date.min).toordinal(), project.slug),
     )
 
 

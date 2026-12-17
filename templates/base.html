@@ -46,7 +46,7 @@
     {% include "footer.html" %}
 
     {% block additional_scripts %}{% endblock %}
-    {# Deferred scripts run in order: edit.js finds the runtime homepage.js registered. #}
+    {# Deferred scripts run in order: edit.js finds the runtime point-cloud.js registered. #}
     {% if is_dev_mode %}
     <script src="{{ static_url(request, 'build/edit.js') }}" defer></script>
     {% endif %}

@@ -3,12 +3,7 @@ export function isAboutPage(): boolean {
 }
 
 export function findProjectContent(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('#homepage-detail-content .project-content, .pc-open .project-content');
-}
-
-/** The homepage scrolls a project inside its detail scene; /test scrolls the window. */
-export function findDetailScroller(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.homepage-detail-scroll');
+  return document.querySelector<HTMLElement>('.pc-open .project-content');
 }
 
 /** The element whose content the editor replaces: the about page, or the open project. */

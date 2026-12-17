@@ -1,4 +1,4 @@
-"""Hero sprite sheets: what the generator writes and what the homepage assumes of older ones."""
+"""Hero sprite sheets: what the generator writes and what the atlas builder assumes of older ones."""
 
 SPRITE_FPS = 20
 DEFAULT_SPRITE_COLUMNS = 5

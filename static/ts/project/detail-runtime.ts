@@ -1,5 +1,4 @@
 import { checkAndHighlightCode } from './code-highlighting';
-import { scrollToHashTarget } from './hash-scroll';
 import { destroyHeroVideoPlayer } from './hero-player';
 import { initializeLightboxMedia } from './lightbox';
 import type { Alignment } from '../core/alignment';
@@ -84,13 +83,4 @@ export function hydrateProjectDetail(root: HTMLElement): void {
 export function cleanupProjectDetail(root: HTMLElement): void {
   hydrateNearViewport.disconnect();
   root.querySelectorAll<HTMLVideoElement>('.video-container video').forEach(destroyHeroVideoPlayer);
-}
-
-/** Lands on the URL's hash target, or at the top of the scroll container without one. */
-export function syncDetailScroll(scrollContainer: HTMLElement): void {
-  if (window.location.hash) {
-    scrollToHashTarget();
-  } else {
-    scrollContainer.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }
 }

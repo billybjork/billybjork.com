@@ -38,7 +38,7 @@ const CHANNEL_NAMES = Object.keys(CHANNELS) as Channel[];
 
 const TILT_RATE = 0.12;
 const PAN_RATE = 0.15;
-/** A cloud that has just loaded fades in as its poster fades out. */
+/** A cloud that has just loaded fades in. */
 const REVEAL_RATE = 0.04;
 
 export interface SceneFrame {
@@ -94,10 +94,6 @@ export class Thumbnail {
     return this.cloud !== null;
   }
 
-  get isDrawn(): boolean {
-    return this.group.visible;
-  }
-
   get canDraw(): boolean {
     return this.cloud !== null && !this.suppressed;
   }
@@ -118,10 +114,6 @@ export class Thumbnail {
     this.cloud.object.removeFromParent();
     this.cloud.dispose();
     this.cloud = null;
-  }
-
-  get pointCount(): number {
-    return this.cloud?.pointCount ?? 0;
   }
 
   /** The hero video is in front, so there is nothing to draw. */

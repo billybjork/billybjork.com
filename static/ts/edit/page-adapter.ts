@@ -3,7 +3,7 @@ import { withShowDrafts } from '../core/show-drafts';
 import type { AboutData, ProjectData, SaveResult } from '../types/api';
 import { API, fetchJSON } from './api';
 import { showNotification } from './notify';
-import { findActiveContent, findDetailScroller, findProjectContent } from './page-content';
+import { findActiveContent, findProjectContent } from './page-content';
 import { createProjectTopControls, makeHeaderEditable } from './project-controls';
 import type { BlockStore } from './store';
 
@@ -33,8 +33,6 @@ export interface PageAdapter {
   findContent(): HTMLElement | null;
   /** The subtree whose late-loading media can shift the content while the editor opens. */
   stabilityRoot(content: HTMLElement): ParentNode;
-  /** What scrolls this page's content; null means the window. */
-  scrollContainer(): HTMLElement | null;
   toolbarTitle(): string;
   saveBody(input: SaveBodyInput): Record<string, unknown>;
   onSaved(result: SaveResult): void;
@@ -45,8 +43,8 @@ export interface PageAdapter {
   deleteContent?: (leave: (navigate: () => void) => void) => Promise<void>;
 }
 
-function detailScene(): HTMLElement {
-  return document.querySelector<HTMLElement>('#homepage-detail-scene, .pc-open') as HTMLElement;
+function openProject(): HTMLElement {
+  return document.querySelector<HTMLElement>('.pc-open') as HTMLElement;
 }
 
 export function aboutPage(): PageAdapter {
@@ -60,7 +58,6 @@ export function aboutPage(): PageAdapter {
     },
     findContent: findActiveContent,
     stabilityRoot: (content) => content,
-    scrollContainer: () => null,
     toolbarTitle: () => 'About Page',
     saveBody: ({ markdown, stamp }) => ({ markdown, ...stamp }),
     onSaved() {},
@@ -97,8 +94,7 @@ export function projectPage(slug: string): PageAdapter {
       return { markdown: project.markdown ?? '', revision: project.revision ?? null };
     },
     findContent: findProjectContent,
-    stabilityRoot: detailScene,
-    scrollContainer: findDetailScroller,
+    stabilityRoot: openProject,
     toolbarTitle: () => project.name,
 
     saveBody({ markdown, stamp, cleanupCandidates }) {
@@ -122,7 +118,7 @@ export function projectPage(slug: string): PageAdapter {
     onSaved: (result) => followRename(result.slug),
 
     mountChrome({ content, store, markDirty, setToolbarTitle }) {
-      const scene = detailScene();
+      const scene = openProject();
       scene.querySelectorAll('video').forEach((video) => video.pause());
       scene.querySelector('.edit-buttons')?.classList.add('edit-controls-hidden');
 
@@ -130,9 +126,7 @@ export function projectPage(slug: string): PageAdapter {
       makeHeaderEditable(scene, deps);
       const controls = createProjectTopControls(scene, deps);
       slugInput = controls.querySelector('#inline-settings-slug');
-      // On /test the hero sits in a box of fixed shape, with no room for controls above it.
-      const hero = scene.querySelector('.pc-hero-slot') ? null : scene.querySelector('.video-container');
-      (hero ?? content).before(controls);
+      content.before(controls);
     },
 
     async discardAssets(urls) {
