@@ -80,6 +80,7 @@ export class PointCloudScene {
   init(canvas: HTMLCanvasElement): void {
     watchReducedMotion((reduced) => {
       this.reducedMotion = reduced;
+      if (reduced) this.spriteSpeed = 0;
       this.wake();
     });
 
@@ -278,8 +279,10 @@ export class PointCloudScene {
     if (tracking || this.layoutChanged) this.measureCards();
 
     const drew = this.draw(renderer, now / 1000, deltaSeconds);
-    // Nothing on screen: this frame cleared the canvas, and the next waits for something to change.
-    if (drew || tracking || renderer.uploads.size > 0) this.frameRequest = requestAnimationFrame((next) => this.onFrame(next));
+    // A still list wakes on scroll, resize, a new cloud or a change of colour mode.
+    if ((drew && !this.reducedMotion) || tracking || renderer.uploads.size > 0) {
+      this.frameRequest = requestAnimationFrame((next) => this.onFrame(next));
+    }
   }
 
   private coast(deltaSeconds: number): void {
