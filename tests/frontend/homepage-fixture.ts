@@ -38,11 +38,8 @@ const RGBD = {
   base_url: '/rgbd/one',
   frames: 2,
   columns: 2,
-  rows: 1,
-  aspect_ratio: 1.5,
-  resolutions: {
-    '300x200': { frame_width: 300, frame_height: 200, sheet_width: 600, sheet_height: 200, rgb_file: 'rgb.avif', depth_file: 'depth.avif' },
-  },
+  frame_width: 300, frame_height: 200, sheet_width: 600, sheet_height: 200,
+  rgb_file: 'rgb.avif', depth_file: 'depth.avif',
 };
 
 function cardHtml(slug: string): string {

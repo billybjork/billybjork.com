@@ -7,7 +7,7 @@ import { CANVAS_OVERSCAN_PX, COLOR_MODES, settingsForDevice, withoutMotion } fro
 import { clamp, ease } from './math';
 import { ProjectTransitions } from './projects';
 import { SharedRenderer } from './renderer';
-import { chooseResolution, pointStride, type SpriteResolution } from './sprites';
+import { fitsTexture, pointStride, type RgbdSprite } from './sprites';
 import { stepTweens } from './tween';
 
 /** Clouds load and unload by how many viewport heights away their cards are. The gap stops them flapping. */
@@ -32,14 +32,8 @@ export function isColorModeKey(event: KeyboardEvent): boolean {
 
 interface CloudSlot {
   card: Card;
-  /** The atlas and spacing loaded or loading, as `loadKey` names them. */
-  loaded: string | null;
   request: AbortController | null;
   failed: boolean;
-}
-
-function loadKey(resolution: SpriteResolution, stride: number): string {
-  return `${resolution.rgb_file}@${stride}`;
 }
 
 /**
@@ -73,7 +67,7 @@ export class PointCloudScene {
     this.cards = readCards(listScene);
     this.slots = this.cards
       .filter((card) => card.sprite)
-      .map((card) => ({ card, loaded: null, request: null, failed: false }));
+      .map((card) => ({ card, request: null, failed: false }));
     this.projects = new ProjectTransitions(listScene, this.cards, {
       settings: this.settings,
       reducedMotion: () => this.reducedMotion,
@@ -217,29 +211,20 @@ export class PointCloudScene {
         this.unload(slot);
         if (slot.failed) hidePoster(slot.card);
         slot.failed = false;
-      } else if (distance <= LOAD_WITHIN && !slot.failed) {
-        const resolution = chooseResolution(slot.card.sprite!, {
-          density: this.settings.pointDensity,
-          maxTextureSize: renderer.maxTextureSize,
-        });
-        if (!resolution) {
-          this.fail(slot, 'no atlas fits this GPU');
-          return;
-        }
-        const stride = pointStride(resolution, this.settings.pointDensity);
-        if (loadKey(resolution, stride) !== slot.loaded) void this.load(slot, resolution, stride, renderer);
+      } else if (distance <= LOAD_WITHIN && !slot.failed && !slot.request) {
+        const sprite = slot.card.sprite!;
+        if (fitsTexture(sprite, renderer.maxTextureSize)) void this.load(slot, sprite, renderer);
+        else this.fail(slot, 'no atlas fits this GPU');
       }
     });
   }
 
-  /** A cloud already there stays until its replacement is ready. */
-  private async load(slot: CloudSlot, resolution: SpriteResolution, stride: number, renderer: SharedRenderer): Promise<void> {
-    slot.request?.abort();
+  private async load(slot: CloudSlot, sprite: RgbdSprite, renderer: SharedRenderer): Promise<void> {
     const request = new AbortController();
     slot.request = request;
-    slot.loaded = loadKey(resolution, stride);
     try {
-      const atlas = await this.atlases!.load(slot.card.sprite!, resolution, stride, request.signal);
+      const stride = pointStride(sprite, this.settings.pointDensity);
+      const atlas = await this.atlases!.load(sprite, stride, request.signal);
       const uploading = renderer.uploads.add(atlas, request.signal);
       this.wake();
       const texture = await uploading;
@@ -266,7 +251,6 @@ export class PointCloudScene {
   private unload(slot: CloudSlot): void {
     slot.request?.abort();
     slot.request = null;
-    slot.loaded = null;
     slot.card.thumbnail.detachCloud();
   }
 

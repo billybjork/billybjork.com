@@ -7,7 +7,7 @@ import { ease, naturalCoherence, viewportPosition, wrapFrame } from '../../stati
 import { packAtlas, packedLayout } from '../../static/ts/point-cloud/pack';
 import { anchorShift } from '../../static/ts/point-cloud/renderer';
 import { isColorModeKey } from '../../static/ts/point-cloud/scene';
-import { atlasUrl, chooseResolution, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
+import { atlasUrl, fitsTexture, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
 import { sceneUrl } from '../../static/ts/point-cloud/url';
 
 function resolution(width: number) {
@@ -25,22 +25,21 @@ const SPRITE: RgbdSprite = {
   base_url: '/sprites/surf',
   frames: 53,
   columns: 6,
-  rows: 9,
-  aspect_ratio: 4 / 3,
   atlas_version: 7,
-  resolutions: { large: resolution(640), small: resolution(320) },
+  ...resolution(320),
 };
-const DESKTOP = { density: 0.5, maxTextureSize: 16384 };
 
-describe('choosing an atlas', () => {
-  it('takes the smallest with a texel for every point', () => {
-    expect(chooseResolution(SPRITE, DESKTOP)?.frame_width).toBe(320);
-    expect(chooseResolution(SPRITE, { ...DESKTOP, density: 0.55 })?.frame_width).toBe(640);
+describe('using the card atlas', () => {
+  it('rejects sheets too large for the GPU, in either orientation', () => {
+    expect(fitsTexture(SPRITE, 4096)).toBe(true);
+    expect(fitsTexture(SPRITE, 2048)).toBe(false);
+    expect(fitsTexture({ ...SPRITE, sheet_width: 2160, sheet_height: 1920 }, 2048)).toBe(false);
+    expect(fitsTexture({ ...SPRITE, ...resolution(640) }, 4096)).toBe(false);
   });
 
-  it('never takes one the GPU cannot hold', () => {
-    expect(chooseResolution(SPRITE, { ...DESKTOP, density: 1, maxTextureSize: 4096 })?.frame_width).toBe(320);
-    expect(chooseResolution(SPRITE, { ...DESKTOP, maxTextureSize: 1024 })).toBeNull();
+  it('samples every texel on desktop and every second one on phones', () => {
+    expect(pointStride(SPRITE, 0.4)).toBe(1);
+    expect(pointStride(SPRITE, 0.25)).toBe(2);
   });
 
   it('spaces points the same from either atlas', () => {
@@ -53,9 +52,8 @@ describe('choosing an atlas', () => {
       const { frame_width, frame_height, ...rest } = resolution(width);
       return { ...rest, frame_width: frame_height, frame_height: frame_width };
     };
-    const portrait = { ...SPRITE, resolutions: { large: turned(640), small: turned(320) } };
-    expect(chooseResolution(portrait, DESKTOP)?.frame_height).toBe(320);
-    expect(chooseResolution(portrait, { ...DESKTOP, density: 0.55 })?.frame_height).toBe(640);
+    expect(pointStride(turned(320), 0.4)).toBe(1);
+    expect(pointStride(turned(320), 0.25)).toBe(2);
     expect(pointStride(turned(640), 0.5)).toBe(2);
     expect(gradientStep(320, 240)).toEqual([1 / 640, 1 / 480]);
     expect(gradientStep(240, 320)).toEqual([1 / 480, 1 / 640]);
@@ -84,7 +82,7 @@ describe('loading an atlas', () => {
     const worker = new FakeWorker();
     const request = new AbortController();
     const loading = new AtlasLoader(worker as unknown as Worker)
-      .load(SPRITE, SPRITE.resolutions.small!, 2, request.signal);
+      .load(SPRITE, 2, request.signal);
     return { worker, request, loading };
   };
 

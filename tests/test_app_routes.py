@@ -160,7 +160,8 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             surf = page.select_one('[data-slug="surf"]')
             rgbd = json.loads(surf["data-rgbd"])
             self.assertEqual(rgbd["base_url"], base_url)
-            self.assertEqual(rgbd["resolutions"].keys(), {"640x480", "320x240"})
+            self.assertEqual(rgbd["rgb_file"], "rgb_320x240.avif")
+            self.assertNotIn("640x480", surf["data-rgbd"])
             self.assertEqual(surf.select_one("noscript > .pc-poster")["src"], poster)
             self.assertEqual(len(surf.select(".pc-poster")), 1)
 

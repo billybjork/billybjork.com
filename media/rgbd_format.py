@@ -101,26 +101,18 @@ class RgbdSprite:
         return {f"{self.base_url}/{name}" for name in self.files}
 
     def to_client(self) -> dict:
-        """What the page's renderer reads."""
-        width, height = self.sizes[0]
-        rows = _rows(self.frames, self.columns)
+        """Both device profiles use the smallest stored atlas (normally 320 px)."""
+        size = min(self.sizes, key=max)
+        width, height = size
         return {
             "base_url": self.base_url,
             "frames": self.frames,
             "columns": self.columns,
-            "rows": rows,
-            "aspect_ratio": width / height,
-            # The folder is new for every build, so its name is the version.
             "atlas_version": self.base_url.rsplit("/", 1)[-1],
-            "resolutions": {
-                _size_key(size): {
-                    "frame_width": size[0],
-                    "frame_height": size[1],
-                    "sheet_width": self.columns * size[0],
-                    "sheet_height": rows * size[1],
-                    "rgb_file": rgb_file(size),
-                    "depth_file": depth_file(size),
-                }
-                for size in self.sizes
-            },
+            "frame_width": width,
+            "frame_height": height,
+            "sheet_width": self.columns * width,
+            "sheet_height": _rows(self.frames, self.columns) * height,
+            "rgb_file": rgb_file(size),
+            "depth_file": depth_file(size),
         }

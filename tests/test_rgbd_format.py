@@ -28,20 +28,27 @@ class StoredRgbdTests(unittest.TestCase):
     def test_frontmatter_round_trips(self) -> None:
         self.assertEqual(RgbdSprite.from_stored(STORED).to_stored(), STORED)
 
-    def test_client_gets_every_size_with_its_files(self) -> None:
-        client = RgbdSprite.from_stored(STORED).to_client()
-        self.assertEqual((client["rows"], client["atlas_version"]), (6, "1700000000"))
+    def test_client_gets_the_smallest_atlas_and_storage_keeps_both(self) -> None:
+        sprite = RgbdSprite.from_stored(STORED)
+        self.assertEqual(len(sprite.asset_urls), 4)
         self.assertEqual(
-            client["resolutions"]["640x480"],
+            sprite.to_client(),
             {
-                "frame_width": 640,
-                "frame_height": 480,
-                "sheet_width": 3200,
-                "sheet_height": 2880,
-                "rgb_file": "rgb_640x480.avif",
-                "depth_file": "depth_640x480.avif",
+                "base_url": STORED["base_url"],
+                "atlas_version": "1700000000",
+                "columns": 5,
+                "frames": 30,
+                "frame_width": 320,
+                "frame_height": 240,
+                "sheet_width": 1600,
+                "sheet_height": 1440,
+                "rgb_file": "rgb_320x240.avif",
+                "depth_file": "depth_320x240.avif",
             },
         )
+        for sizes, expected in [(["180x320", "360x640"], "180x320"), (["640x480"], "640x480")]:
+            client = RgbdSprite.from_stored({**STORED, "sizes": sizes}).to_client()
+            self.assertEqual(client["rgb_file"], f"rgb_{expected}.avif")
 
     def test_malformed_frontmatter_means_no_point_cloud(self) -> None:
         for change in ({"frames": 0}, {"sizes": []}, {"sizes": ["640"]}, {"base_url": ""}, {"columns": "x"}):

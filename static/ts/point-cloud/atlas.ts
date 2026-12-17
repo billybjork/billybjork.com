@@ -1,6 +1,6 @@
 import type { FromWorker, ToWorker } from './atlas-worker';
 import { packedLayout, sheetLayout, type SheetLayout } from './pack';
-import { atlasUrl, type RgbdSprite, type SpriteResolution } from './sprites';
+import { atlasUrl, type RgbdSprite } from './sprites';
 
 /** A project's frames, decoded: colour in RGB, depth in alpha, one texel per point. */
 export interface AtlasPixels {
@@ -33,10 +33,10 @@ export class AtlasLoader {
   }
 
   /** `stride`: how many of the atlas's texels apart the points sit. */
-  async load(sprite: RgbdSprite, resolution: SpriteResolution, stride: number, signal: AbortSignal): Promise<AtlasPixels> {
+  async load(sprite: RgbdSprite, stride: number, signal: AbortSignal): Promise<AtlasPixels> {
     signal.throwIfAborted();
     const id = this.nextId++;
-    const sheet = sheetLayout(resolution);
+    const sheet = sheetLayout(sprite);
     const texels = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       signal.addEventListener('abort', () => {
@@ -47,8 +47,8 @@ export class AtlasLoader {
       this.send({
         id,
         // Absolute: a worker resolves against its own script.
-        rgbUrl: new URL(atlasUrl(sprite, resolution.rgb_file), document.baseURI).href,
-        depthUrl: new URL(atlasUrl(sprite, resolution.depth_file), document.baseURI).href,
+        rgbUrl: new URL(atlasUrl(sprite, sprite.rgb_file), document.baseURI).href,
+        depthUrl: new URL(atlasUrl(sprite, sprite.depth_file), document.baseURI).href,
         sheet,
         stride,
       });
