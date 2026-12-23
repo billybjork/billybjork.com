@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eachOverlap, type Surface } from '../../static/ts/roll/contact';
-import { Feed } from '../../static/ts/roll/feed';
+import { Feed, tears } from '../../static/ts/roll/feed';
 import { layoutSheets, leastFed, presentedAt, rollRadius } from '../../static/ts/roll/layout';
 import { COLUMNS, Paper, STEP_SECONDS } from '../../static/ts/roll/paper';
 
@@ -84,6 +84,15 @@ describe('the roll', () => {
     expect(met).toBeGreaterThan(1000);
     expect(deepest).toBeLessThan(0.02);
     expect([...held.at, ...paper.sheets[1]!.at].every(Number.isFinite)).toBe(true);
+  });
+
+  it('tears under a finger only when pulled across, and under a mouse when yanked too', () => {
+    expect(tears(true, 0.1, 1.4, 1)).toBe(false);
+    expect(tears(true, 0.6, 1.2, 0.5)).toBe(false);
+    expect(tears(true, -0.6, 0.2, 0)).toBe(true);
+    expect(tears(false, 0.1, 1.4, 0.3)).toBe(true);
+    expect(tears(false, 0.6, 1.2, 0)).toBe(true);
+    expect(tears(false, 0.1, 0.4, 0.1)).toBe(false);
   });
 
   it('falls behind a yank and keeps up with a slow pull', () => {

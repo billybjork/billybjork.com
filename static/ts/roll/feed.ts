@@ -1,5 +1,20 @@
 const MAX_STEP_SPEED = 14;
 const COAST_FRICTION = 2.4;
+/** Sheet widths the roll may lag a mouse before the perforation gives. */
+const TEAR_STRAIN = 0.26;
+const TEAR_SIDEWAYS = 0.5;
+/** How much further across than along a finger must go to mean a tear. */
+const ACROSS_NOT_ALONG = 1.2;
+
+/**
+ * Whether a pull this far across and down the paper, in sheet widths, tears it. A finger has no wheel
+ * to unroll with, so however fast it pulls down it only unrolls: it tears by pulling across.
+ */
+export function tears(touch: boolean, across: number, down: number, strain: number): boolean {
+  const sideways = Math.abs(across) >= TEAR_SIDEWAYS;
+  if (touch) return sideways && Math.abs(across) > Math.abs(down) * ACROSS_NOT_ALONG;
+  return sideways || strain >= TEAR_STRAIN;
+}
 
 /** How much paper is off the roll, and the spinning mass that decides how fast more can come. */
 export class Feed {

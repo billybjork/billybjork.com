@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { DRAWN_COLUMNS, drape, drawnRows, sheetGeometry, smooth } from './drape';
-import { Feed } from './feed';
+import { Feed, tears } from './feed';
 import { holder, roomLight, tube } from './fixture';
 import { CORE_RADIUS, layoutSheets, leastFed, presentedAt, rollRadius, type SheetLayout } from './layout';
 import { Surfaces, type PaperMaterial } from './materials';
@@ -18,14 +18,8 @@ const WALL = -0.62;
 /** From the canvas top to the roll, clear of the page header. */
 const HEADER_PIXELS = 84;
 const MAX_STEPS_PER_FRAME = 5;
-/** Sheet widths the roll may lag the hand before the perforation gives. */
-const TEAR_STRAIN = 0.26;
-const TEAR_SIDEWAYS = 0.5;
-/**
- * The roll is heavy: a hand faster than this leaves it behind, and the paper takes the strain.
- * A finger has no wheel to unroll with, so it may pull faster before it tears.
- */
-const HELD_SPEED = { mouse: 1.2, touch: 3 };
+/** The roll is heavy: a mouse faster than this leaves it behind, and the paper takes the strain. */
+const HELD_SPEED = 1.2;
 /** A sheet in the hand comes this far toward the viewer, over whatever hangs. */
 const HAND_LIFT = { attached: 0.06, torn: 0.24 };
 const CLICK_PIXELS = 7;
@@ -49,7 +43,7 @@ interface Hand {
   fedAtStart: number;
   worldStart: Vector3;
   sheet: number;
-  heldSpeed: number;
+  touch: boolean;
   moved: boolean;
   torn: boolean;
 }
@@ -344,7 +338,7 @@ export class RollScene {
       fedAtStart: this.feed.fed,
       worldStart: this.onPaperPlane(event.clientX, event.clientY),
       sheet: point.sheet,
-      heldSpeed: event.pointerType === 'mouse' ? HELD_SPEED.mouse : HELD_SPEED.touch,
+      touch: event.pointerType !== 'mouse',
       moved: false,
       torn: false,
     };
@@ -369,7 +363,7 @@ export class RollScene {
     hand.y = event.clientY;
     if (hand.torn) return;
     this.feed.hold(hand.fedAtStart + hand.worldStart.y - at.y);
-    this.tearIfStrained(hand, at.x - hand.worldStart.x);
+    this.tearIfStrained(hand, at);
   }
 
   /** Keeps the paper under the pointer as the hand lifts it. */
@@ -381,9 +375,10 @@ export class RollScene {
     Object.assign(grab, this.onPaperPlane(hand.x, hand.y, hand.lift));
   }
 
-  private tearIfStrained(hand: Hand, sideways: number): void {
+  private tearIfStrained(hand: Hand, at: Vector3): void {
     if (hand.torn || !hand.moved || !this.isOffRoll(hand.sheet)) return;
-    if (this.feed.strain < TEAR_STRAIN && Math.abs(sideways) < TEAR_SIDEWAYS) return;
+    const sideways = at.x - hand.worldStart.x;
+    if (!tears(hand.touch, sideways, hand.worldStart.y - at.y, this.feed.strain)) return;
     hand.torn = true;
     this.paper.tear(hand.sheet, sideways < 0);
     this.feed.easeTo(this.feed.fed, 80);
@@ -417,10 +412,10 @@ export class RollScene {
       this.restlessUntil = Infinity;
     }
     const strained = hand && !hand.torn && this.isOffRoll(hand.sheet);
-    feed.step(STEP_SECONDS, leastFed(this.layouts, paper.first, this.total), this.total, strained ? hand.heldSpeed : undefined);
+    feed.step(STEP_SECONDS, leastFed(this.layouts, paper.first, this.total), this.total, strained && !hand.touch ? HELD_SPEED : undefined);
     if (hand) {
       this.carry(hand);
-      this.tearIfStrained(hand, this.onPaperPlane(hand.x, hand.y).x - hand.worldStart.x);
+      this.tearIfStrained(hand, this.onPaperPlane(hand.x, hand.y));
     }
     paper.step(feed.fed, this.radius);
   }
