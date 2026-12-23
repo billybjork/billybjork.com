@@ -23,9 +23,6 @@ body:has(.roll-page) #main-header {
     position: relative;
     z-index: 2;
     pointer-events: none;
-    @media (max-width: 768px) {
-        padding-top: var(--spacing-medium);
-    }
 }
 
 body:has(.roll-page) #main-header a {
@@ -34,7 +31,7 @@ body:has(.roll-page) #main-header a {
 
 body:has(.roll-page:not(.is-plain)) > footer {
     position: fixed;
-    right: 0.75rem;
+    right: 0;
     bottom: 0;
     z-index: 2;
     @media (max-width: 768px) {
@@ -53,6 +50,30 @@ body:has(.roll-page:not(.is-plain)) > footer {
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+}
+
+/*
+ * The wall as the scene lights it (`wallTexture`), so the page starts out in the room. The canvas
+ * comes in over it with the roll already hung.
+ */
+.roll-page:not(.is-plain)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: var(--drawn-height);
+    background: radial-gradient(
+        circle at 50% 46%,
+        #625d57, #534f4a 11vmax, #413e3a 22vmax, #34312f 33vmax, #2a2827 44vmax, #242322 53vmax, var(--background-color) 70vmax
+    );
+}
+
+.roll-canvas { opacity: 0; }
+
+.is-hung .roll-canvas {
+    opacity: 1;
+    transition: opacity 0.35s ease;
 }
 
 .roll-canvas.is-over { cursor: grab; }
@@ -74,8 +95,6 @@ body:has(.roll-page:not(.is-plain)) > footer {
     transform: translateX(-50%);
     text-align: center;
     top: 55%;
-    font-weight: 300;
-    font-size: 1.15rem;
     /* Once the last sheet has fallen past. */
     animation: roll-appear 0.5s 1s ease backwards;
 }
@@ -86,22 +105,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
     from { opacity: 0; visibility: hidden; }
 }
 
-.roll-rewind {
-    display: inline-grid;
-    place-items: center;
-    width: 3.25rem;
-    height: 3.25rem;
-    padding: 0;
-    color: #1b1a18;
-    background: #f4f1ea;
-    border: 0;
-    border-radius: 50%;
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-}
-
 .roll-rewind svg { transition: rotate 0.5s cubic-bezier(0.3, 0.9, 0.25, 1); }
-.roll-rewind:hover { background: var(--highlight-color); }
 .roll-rewind:hover svg { rotate: -180deg; }
 
 /* Torn sheets */
@@ -109,20 +113,20 @@ body:has(.roll-page:not(.is-plain)) > footer {
 .roll-ticket {
     display: flex;
     flex-direction: column;
-    gap: 0.35em;
-    padding: 0.5em 0.5em 0.45em;
-    /* The roll's dimples, each lit from the upper left. */
-    background:
-        radial-gradient(circle at 60% 62%, rgba(255, 255, 255, 0.9) 6%, transparent 15%) 0 0 / 0.62em 0.62em,
-        radial-gradient(circle at 50% 50%, rgba(120, 108, 86, 0.3) 6%, transparent 17%) 0 0 / 0.62em 0.62em,
-        linear-gradient(100deg, #f3f0e9, #e6e1d6);
-    color: #2b2926;
-    font-weight: 600;
-    line-height: 1.25;
+    padding: 0.5em 0.5em 0.55em;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-title);
     text-align: left;
     rotate: var(--lean);
-    /* In ems, so a sheet's shadow is the same on the pile as on its way there. */
-    box-shadow: 0 0.08em 0.08em rgba(0, 0, 0, 0.4), 0 0.4em 1.1em rgba(0, 0, 0, 0.4);
+}
+
+.roll-ticket-name { margin-top: 0.5em; }
+
+.roll-ticket-date {
+    margin-top: 0.3em;
+    font-size: 0.8em;
+    font-weight: 400;
+    color: var(--ink-muted);
 }
 
 .roll-ticket img {
@@ -135,7 +139,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
 .roll-pile {
     position: fixed;
     z-index: 2;
-    left: 1.75rem;
+    left: var(--page-margin);
     bottom: 1.5rem;
     padding: 0;
     border: 0;
@@ -171,7 +175,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
 }
 
 @media (max-width: 768px) {
-    .roll-pile { left: 1rem; bottom: 1rem; }
+    .roll-pile { bottom: 1rem; }
     .roll-pile-sheets { width: 108px; font-size: 7.5px; }
 }
 
@@ -183,15 +187,15 @@ body:has(.roll-page:not(.is-plain)) > footer {
     max-width: none;
     max-height: none;
     margin: 0;
-    padding: calc(4.5rem + var(--rise)) clamp(1rem, 5vw, 5rem) calc(3rem + var(--bleed));
+    padding: calc(var(--button-top) * 2 + var(--button-size) + var(--rise)) var(--page-margin) calc(3rem + var(--bleed));
     border: 0;
     color: var(--primary-color);
-    background: rgba(10, 10, 10, 0);
+    background: rgba(var(--background-rgb), 0);
     overflow: hidden auto;
     transition: background-color 0.45s ease;
 }
 
-.roll-tray.is-spread { background: rgba(10, 10, 10, 0.93); }
+.roll-tray.is-spread { background: var(--background-color); }
 .roll-tray::backdrop { background: none; }
 
 .roll-tray-sheets {
@@ -210,7 +214,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
     border: 0;
     background: none;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: var(--text-small);
     cursor: pointer;
 }
 
@@ -251,28 +255,14 @@ body:has(.roll-page:not(.is-plain)) > footer {
 .roll-close {
     position: fixed;
     z-index: 3;
-    top: 1rem;
-    right: 1.25rem;
-    width: 2.75rem;
-    height: 2.75rem;
-    border: 0;
-    border-radius: 50%;
-    background: rgba(10, 10, 10, 0.6);
-    color: var(--primary-color);
-    font-size: 1.75rem;
-    line-height: 1;
-    cursor: pointer;
+    top: var(--button-top);
+    right: var(--page-margin);
 }
-
-.roll-close:hover { color: var(--highlight-color); }
 
 /* The open project */
 
 .roll-detail-sheet {
-    padding-top: 4.5rem;
-    @media (max-width: 768px) {
-        padding-top: 3.75rem;
-    }
+    padding-top: var(--project-top);
 }
 
 .roll-detail {
@@ -289,36 +279,58 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 /* Until its sheet lands, the page is clear and the sheet shows through where the picture goes. */
 .roll-detail.is-landed { background: var(--background-color); }
-.roll-detail:not(.is-landed) .roll-hero { visibility: hidden; }
+.roll-detail:not(.is-landed) :is(.roll-hero, .project-caption),
+.roll-detail.is-carried .project-caption { visibility: hidden; }
 
 .roll-detail > .roll-close,
-.roll-detail-main {
+.roll-detail-body {
     opacity: 0;
     transition: opacity 0.14s ease;
 }
 
+.roll-detail-body { translate: 0 14px; }
+
 .roll-detail.is-read > .roll-close,
-.roll-detail.is-read .roll-detail-main {
+.roll-detail.is-read .roll-detail-body {
     opacity: 1;
     translate: 0 0;
-    transition: opacity 0.35s var(--read-delay, 0s) ease, translate 0.5s var(--read-delay, 0s) cubic-bezier(0.3, 0.9, 0.25, 1);
+    transition: color 0.2s ease, opacity 0.35s var(--read-delay, 0s) ease, translate 0.5s var(--read-delay, 0s) cubic-bezier(0.3, 0.9, 0.25, 1);
 }
 
-.roll-detail-main { translate: 0 14px; }
-.roll-detail .is-pulled .roll-detail-main {
+.roll-detail .is-pulled .roll-detail-body {
     opacity: calc(1 - var(--pulled));
     transition: none;
 }
 
-.roll-detail:not(.is-read) .is-pulled .roll-detail-main { opacity: 0; transition: opacity 0.14s ease; }
+.roll-detail:not(.is-read) .is-pulled .roll-detail-body { opacity: 0; transition: opacity 0.14s ease; }
+
+/* The title and date on their way between the paper and the page: see `FlyingCaption`. */
+.roll-caption,
+.roll-caption-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+.roll-caption { z-index: 102; }
+
+.roll-caption-layer > span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    white-space: pre;
+    transform-origin: 0 0;
+    will-change: transform;
+}
+
 .roll-detail-body > * { animation: roll-appear 0.25s ease backwards; }
 
 /* What is around the roll steps aside for a project, and comes back once the sheet is most of the way home. */
-body:has(.roll-page) :is(#main-header, footer),
+body:has(.roll-page) :is(#main-header, body > footer),
 .roll-pile,
 .roll-empty { transition: opacity 0.3s 0.4s ease, visibility 0s 0.4s; }
 
-body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
+body.is-reading :is(#main-header, body > footer, .roll-pile, .roll-empty) {
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.16s ease, visibility 0s 0.16s;
@@ -326,7 +338,7 @@ body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
 
 .roll-hero {
     --aspect: 1.7778;
-    width: min(100% - 2rem, 72svh * var(--aspect), 1200px);
+    width: min(100% - var(--page-margin) * 2, var(--hero-height) * var(--aspect), 1200px);
     aspect-ratio: var(--aspect);
     margin: 0 auto;
     background: center / cover no-repeat;
@@ -361,27 +373,12 @@ body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
 .is-landed .video-container.is-ready { opacity: 1; }
 
 .roll-detail-main {
-    max-width: 800px;
+    max-width: calc(var(--column) + var(--page-margin) * 2);
     margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
-    @media (max-width: 768px) {
-        padding: 1.25rem 1rem 1rem;
-    }
+    padding: 1.5rem var(--page-margin) 1rem;
 }
 
-.roll-detail-main header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0 1.5rem;
-    margin-bottom: 1.5rem;
-}
-
-.roll-detail-title { margin: 0; }
-.roll-detail-date { opacity: 0.6; }
-
-:is(.roll-pile, .roll-rewind, .roll-close, .roll-tray-sheets button):focus-visible {
+:is(.roll-pile, .roll-tray-sheets button):focus-visible {
     outline: 2px solid var(--highlight-color);
     outline-offset: 4px;
 }

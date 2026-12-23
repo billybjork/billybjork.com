@@ -15,6 +15,7 @@ from starlette.status import HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR
 import analytics
 from cms import sync as content_sync
 from cms.paths import set_content_paths
+from cms.site_settings import load_site_settings
 from config import SRC_DIR, AppSettings
 from media import hero_sessions
 from middleware.cache_control import CacheControlMiddleware
@@ -47,7 +48,9 @@ async def app_lifespan(app: FastAPI):
 
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     if exc.status_code == HTTP_404_NOT_FOUND:
-        return templates.TemplateResponse(request, "404.html", status_code=HTTP_404_NOT_FOUND)
+        return templates.TemplateResponse(
+            request, "404.html", {"site": load_site_settings()}, status_code=HTTP_404_NOT_FOUND
+        )
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 

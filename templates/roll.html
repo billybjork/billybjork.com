@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block additional_head %}
+{# The roll waits for its first sheet's picture, so these start with the page. The URLs are `posterUrl`'s in print.ts. #}
+{% for project in projects[:2] if project.thumbnail_link %}
+<link rel="preload" as="image" crossorigin href="{{ project.thumbnail_link }}?print">
+{% endfor %}
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="{{ static_url(request, 'build/roll.css') }}">
@@ -25,7 +29,7 @@
     </ol>
     <div class="roll-empty" hidden>
         <p>That's the whole roll.</p>
-        <button class="roll-rewind" type="button" aria-label="Hang a new roll" title="Hang a new roll">
+        <button class="roll-rewind icon-button" type="button" aria-label="Hang a new roll" title="Hang a new roll">
             {# A roll seen end on, winding back. #}
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.6v4.8h4.8"/><circle cx="12" cy="12" r="2.6"/></svg>
         </button>
@@ -34,17 +38,17 @@
         <span class="roll-pile-sheets"></span>
     </button>
     <dialog class="roll-tray" aria-label="Sheets you tore off">
-        <button class="roll-close" type="button" aria-label="Back to the roll">&times;</button>
+        <button class="roll-close icon-button close-button" type="button" aria-label="Back to the roll"></button>
         <div class="roll-tray-sheets"></div>
     </dialog>
     <article class="roll-detail" hidden>
-        <button class="roll-close" type="button" aria-label="Close project">&times;</button>
+        <button class="roll-close icon-button close-button" type="button" aria-label="Close project"></button>
         <div class="roll-detail-sheet">
             <section class="roll-hero"></section>
             <div class="roll-detail-main">
-                <header>
-                    <h2 class="roll-detail-title"></h2>
-                    <span class="roll-detail-date"></span>
+                <header class="project-caption">
+                    <h2 class="roll-detail-title project-title"></h2>
+                    <span class="roll-detail-date project-date"></span>
                 </header>
                 <div class="roll-detail-body"></div>
             </div>

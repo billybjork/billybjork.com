@@ -3,11 +3,20 @@ import {
   adoptVideo, cleanupProjectDetail, hydrateProjectDetail, playWithSound, prepareHeroVideo,
 } from '../project/detail-runtime';
 import { settle } from '../project/swipe-close';
+import { fitTitle } from '../project/title';
 import { DetailLoader } from '../point-cloud/detail-loader';
 import type { Project } from './print';
 
 const POSTER_AFTER_MS = 900;
 const FADE_MS = 220;
+
+/** The page's own title and date, which stand still while their doubles fly to or from them. */
+export interface PageCaption {
+  title: HTMLElement;
+  date: HTMLElement;
+  /** Added to where they are, down the screen. */
+  shift: number;
+}
 
 /** The open project, over the roll. */
 export class Detail {
@@ -16,6 +25,7 @@ export class Detail {
   private readonly body: HTMLElement;
   private readonly closeButton: HTMLButtonElement;
   private readonly sheet: HTMLElement;
+  readonly caption: PageCaption;
   private life = new AbortController();
   private landed: Promise<void> = Promise.resolve();
   private onLanded = (): void => {};
@@ -26,6 +36,7 @@ export class Detail {
     this.body = root.querySelector('.roll-detail-body')!;
     this.closeButton = root.querySelector('.roll-close')!;
     this.closeButton.addEventListener('click', onClose);
+    this.caption = { title: root.querySelector('.roll-detail-title')!, date: root.querySelector('.roll-detail-date')!, shift: 0 };
   }
 
   /** What a finger may pull down, once it is there to read. */
@@ -50,11 +61,18 @@ export class Detail {
     this.hero.style.setProperty('--aspect', String(project.aspect));
     this.hero.style.backgroundImage = project.poster ? `url("${project.poster}")` : '';
     this.hero.replaceChildren();
-    this.root.querySelector('.roll-detail-title')!.textContent = project.name;
-    this.root.querySelector('.roll-detail-date')!.textContent = project.date;
+    this.caption.title.textContent = project.name;
+    this.caption.date.textContent = project.date;
+    this.caption.shift = 0;
+    fitTitle(this.caption.title);
     this.body.replaceChildren();
     void this.fill(project, clicked, signal);
     return this.hero.getBoundingClientRect();
+  }
+
+  /** The title and date are flying, so the page does not show its own. */
+  carry(carried: boolean): void {
+    this.root.classList.toggle('is-carried', carried);
   }
 
   /** The words come in, after `delay` if a sheet is still on its way. */
@@ -86,7 +104,9 @@ export class Detail {
     video?.pause();
     this.root.classList.remove('is-read');
     // From far down a long page, the sheet comes in from just above the screen.
-    return { rect: new DOMRect(x, Math.max(y, -height * 1.3), width, height), still: video ? frameOf(video) : null };
+    const top = Math.max(y, -height * 1.3);
+    this.caption.shift = top - y;
+    return { rect: new DOMRect(x, top, width, height), still: video ? frameOf(video) : null };
   }
 
   /** The sheet has the picture now. */
@@ -101,7 +121,7 @@ export class Detail {
 
   clear(): void {
     this.life.abort();
-    this.root.classList.remove('is-landed', 'is-read');
+    this.root.classList.remove('is-landed', 'is-read', 'is-carried');
     settle(this.sheet);
     cleanupProjectDetail(this.root);
     this.hero.replaceChildren();

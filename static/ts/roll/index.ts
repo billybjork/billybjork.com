@@ -4,9 +4,10 @@ import { rise } from '../core/rise';
 import { videoAllowedSound } from '../project/detail-runtime';
 import { initProjectInteractions } from '../project/interactions';
 import { swipeToClose } from '../project/swipe-close';
+import { FlyingCaption, quadOf, textRect, underPicture, type Edge, type Point, type Quad } from './caption';
 import { Detail } from './detail';
 import type { Project } from './print';
-import { RollScene } from './scene';
+import { RollScene, type FlyingSheet } from './scene';
 import { Tray } from './tray';
 
 /** The words follow the sheet in, and are there when it lands. */
@@ -60,13 +61,14 @@ function start(page: HTMLElement): void {
     },
   });
   scene.extendAbove(rise());
+  const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
   const tray = new Tray({
     dialog: find<HTMLDialogElement>('.roll-tray'),
     pile,
     ticket,
+    caption: detail.caption,
     onPick: (index) => void openProject(index, true),
   });
-  const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
 
   swipeToClose({
     area: find('.roll-detail'),
@@ -78,16 +80,56 @@ function start(page: HTMLElement): void {
   function ticket(index: number): HTMLElement {
     const project = projects[index]!;
     const element = document.createElement('span');
-    element.className = 'roll-ticket';
+    element.className = 'roll-ticket paper-sheet';
     // The same scatter each time, so a sheet does not shuffle when another lands on it.
     element.style.setProperty('--lean', `${((index * 37) % 13) - 6}deg`);
     const image = document.createElement('img');
     image.src = project.poster;
     image.alt = '';
     const name = document.createElement('span');
+    name.className = 'roll-ticket-name';
     name.textContent = project.name;
-    element.append(image, name);
+    const date = document.createElement('span');
+    date.className = 'roll-ticket-date';
+    date.textContent = project.date;
+    element.append(image, name, date);
     return element;
+  }
+
+  /** The title and date go with the sheet, between their places on the paper and on the page. */
+  function flyCaption(hero: DOMRect): { follow(sheet: FlyingSheet): void; land(): void } {
+    const { title, date, shift } = detail.caption;
+    const pages = [title, date].map((element) => {
+      if (!element.textContent) return new DOMRect(0, 0, 1, 1);
+      const { x, y, width, height } = textRect(element);
+      return new DOMRect(x, y + shift, width, height);
+    });
+    let caption: FlyingCaption | null = null;
+    return {
+      follow: ({ part, lines, picture, onScreen, onRoll, outline }) => {
+        if (!caption) {
+          caption = new FlyingCaption(page, lines.map(({ text, seen }, i) => (
+            { text, ink: seen, like: [title, date][i]!, page: pages[i]! }
+          )));
+          detail.carry(true);
+        }
+        const under = picture.y + picture.height;
+        const lowerEdge = (at: (x: number, y: number) => Point): Edge => (
+          { from: at(picture.x, under), to: at(picture.x + picture.width, under) }
+        );
+        const [, , to, from] = quadOf(hero);
+        const edge = { onRoll: lowerEdge(onRoll), now: lowerEdge(onScreen), page: { from, to } };
+        caption.place(lines.map(({ x, y, width, height }, i): Quad => underPicture(
+          [onRoll(x, y), onRoll(x + width, y), onRoll(x + width, y + height), onRoll(x, y + height)],
+          quadOf(pages[i]!), part, edge
+        )));
+        caption.paper(outline());
+      },
+      land: () => {
+        caption?.remove();
+        detail.carry(false);
+      },
+    };
   }
 
   function showPile(): void {
@@ -134,10 +176,12 @@ function start(page: HTMLElement): void {
       tray.leave();
       void scene.fly(index, target, true);
     } else {
-      const flight = scene.fly(index, target, true);
+      const caption = flyCaption(target);
+      const flight = scene.fly(index, target, true, caption.follow);
       detail.read(READ_DELAY_MS);
       const flew = await flight;
       detail.land(flew ? scene.still(index) : null);
+      caption.land();
       if (!flew) await detail.fade(true);
     }
     scene.pause();
@@ -155,7 +199,8 @@ function start(page: HTMLElement): void {
     open = null;
     document.title = 'Billy Bjork';
     const { rect, still } = detail.leave();
-    const flight = scene.fly(index, rect, false, still);
+    const caption = flyCaption(rect);
+    const flight = scene.fly(index, rect, false, caption.follow, still);
     if (fromTray) {
       const landing = tray.land(torn, index, rect, still);
       detail.clear();
@@ -167,6 +212,7 @@ function start(page: HTMLElement): void {
       detail.release();
       document.body.classList.remove('is-reading');
       if (!(await flight)) await detail.fade(false);
+      caption.land();
       detail.clear();
     }
     indexList.inert = false;
@@ -211,6 +257,8 @@ function start(page: HTMLElement): void {
   });
 
   followUrl();
+  if (open !== null) page.classList.add('is-hung');
+  void scene.hang().then(() => page.classList.add('is-hung'));
 }
 
 const page = document.querySelector<HTMLElement>('.roll-page')!;

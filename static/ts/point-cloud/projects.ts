@@ -7,6 +7,7 @@ import {
 } from '../project/detail-runtime';
 import { scrollToHashTarget } from '../project/hash-scroll';
 import { settle, swipeToClose } from '../project/swipe-close';
+import { fitTitle } from '../project/title';
 import type { Card } from './card';
 import { DetailLoader } from './detail-loader';
 import { ContainerFlight } from './flight';
@@ -312,6 +313,8 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       this.unpin = pinOnScreen([...others, ...document.querySelectorAll<HTMLElement>('#main-header, body > footer')]);
     }
     card.toolbar.setAttribute('inert', '');
+    const title = card.main.querySelector<HTMLElement>('.project-title');
+    if (title) fitTitle(title);
     card.item.classList.add('pc-open');
     card.item.classList.toggle('pc-has-hero-video', card.hlsUrl !== '');
     card.item.classList.toggle('pc-hero-expanded', card.hlsUrl !== '');

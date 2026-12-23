@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { between, matrixOver, quadOf, underPicture, type Quad } from '../../static/ts/roll/caption';
 import { eachOverlap, type Surface } from '../../static/ts/roll/contact';
 import { Feed, tears } from '../../static/ts/roll/feed';
 import { layoutSheets, leastFed, presentedAt, rollRadius } from '../../static/ts/roll/layout';
@@ -108,5 +109,44 @@ describe('the roll', () => {
     };
     expect(strainAfter(0.8)).toBeLessThan(0.15);
     expect(strainAfter(4)).toBeGreaterThan(0.4);
+  });
+});
+
+describe('the flying caption', () => {
+  const onPaper: Quad = [{ x: 40, y: 480 }, { x: 260, y: 492 }, { x: 258, y: 512 }, { x: 41, y: 499 }];
+
+  function corners(width: number, height: number, transform: string): number[][] {
+    const m = transform.slice('matrix3d('.length, -1).split(',').map(Number);
+    return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => {
+      const w = m[3]! * x! + m[7]! * y! + m[15]!;
+      return [(m[0]! * x! + m[4]! * y! + m[12]!) / w, (m[1]! * x! + m[5]! * y! + m[13]!) / w];
+    });
+  }
+
+  it('lies exactly over its place on the paper', () => {
+    corners(330, 29, matrixOver(330, 29, onPaper)).forEach(([x, y], i) => {
+      expect(x).toBeCloseTo(onPaper[i]!.x, 1);
+      expect(y).toBeCloseTo(onPaper[i]!.y, 1);
+    });
+  });
+
+  it('ends exactly over its place on the page, unscaled', () => {
+    const page = { x: 16, y: 300.5, width: 330, height: 29 } as DOMRect;
+    const transform = matrixOver(330, 29, between(onPaper, quadOf(page), 1));
+    expect(transform.slice(9, -1).split(',').map(Number)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 16, 300.5, 0, 1]);
+  });
+
+  it('goes from its printed size to its page size without swelling with the paper', () => {
+    const page = quadOf({ x: 16, y: 300, width: 330, height: 29 } as DOMRect);
+    const edge = (y: number, width: number) => ({ from: { x: 20, y }, to: { x: 20 + width, y } });
+    const widths = [0, 0.25, 0.5, 0.75, 1].map((part) => {
+      // The picture overshoots its final width halfway.
+      const now = edge(470 - 194 * part, 220 + 900 * Math.sin(part * Math.PI) + 110 * part);
+      const quad = underPicture(onPaper, page, part, { onRoll: edge(470, 220), now, page: edge(276, 330) });
+      return quad[1].x - quad[0].x;
+    });
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(widths[0]).toBeCloseTo(220);
+    expect(widths[4]).toBeCloseTo(330);
   });
 });

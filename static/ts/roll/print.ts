@@ -1,10 +1,19 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
+import { measure, TITLE_WEIGHT, type Measure } from '../project/title';
 import type { SheetLayout } from './layout';
 
 export const PAPER = '#f4f1ea';
 const INK = '#1b1a18';
-const FAINT = '#8d877b';
+const FAINT = '#756f64';
 const WIDTH = 1024;
+/** How the two look on the hanging paper, lit and soaked in. */
+const SEEN: Record<string, string> = { [INK]: '#403d39', [FAINT]: '#918a7e' };
+const TITLE_PIXELS = 56;
+const DATE_PIXELS = 30;
+/** The margin beside the caption, and how far under the picture its lines stand. */
+const CAPTION_LEFT = 0.065 * WIDTH;
+const TITLE_LINE = 82;
+const DATE_LINE = 138;
 const TEETH = 26;
 const FPS = 10;
 /** A frame carried back from the page gives way to the print over this long. */
@@ -28,15 +37,33 @@ export interface Project {
   moving: Moving | null;
 }
 
+/** A line of the caption, as the box around its type, in sheet widths from the sheet's top left. */
+export interface Line {
+  text: string;
+  color: string;
+  /** What `color` looks like on the roll. */
+  seen: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The homepage caches this file without CORS headers, which a canvas may not read. A query keeps the two apart. */
+const posterUrl = (poster: string): string => `${poster}?print`;
+
 /** One sheet as printed: picture, caption, and half a perforation along its top and bottom edges. */
 export class Print {
   readonly texture: CanvasTexture;
+  /** Everything on it is drawn, or never will be. */
+  readonly ready: Promise<unknown>;
   private readonly context: CanvasRenderingContext2D;
   private frames: ImageBitmap | null = null;
   private loadingFrames = false;
   private frame = -1;
   private poster: HTMLImageElement | null = null;
   private carried: { image: HTMLCanvasElement; since: number } | null = null;
+  private lent = false;
   private disposed = false;
 
   constructor(
@@ -53,18 +80,37 @@ export class Print {
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = anisotropy;
     this.drawPaper();
-    void document.fonts.load('600 60px "Roboto Slab"').then(() => {
+    const type = document.fonts.load('600 60px "Roboto Slab"').then(() => {
       if (this.disposed) return;
       this.drawCaption();
       this.texture.needsUpdate = true;
     });
-    void this.loadPoster();
+    this.ready = Promise.allSettled([type, this.loadPoster()]);
   }
 
   dispose(): void {
     this.disposed = true;
     this.frames?.close();
     this.texture.dispose();
+  }
+
+  /** Its title and date. */
+  get lines(): [Line, Line] {
+    const { project } = this;
+    const title = measure(project.name, TITLE_WEIGHT);
+    const size = Math.min(TITLE_PIXELS, (WIDTH - CAPTION_LEFT * 2) / title.width);
+    return [
+      this.line(project.name, INK, title, size, TITLE_LINE),
+      this.line(project.date, FAINT, measure(project.date, 400), DATE_PIXELS, DATE_LINE),
+    ];
+  }
+
+  /** Takes the title and date off the paper, for whatever carries them to the page, or puts them back. */
+  lend(lent: boolean): void {
+    if (lent === this.lent) return;
+    this.lent = lent;
+    this.lines.forEach((line) => this.drawLine(line, lent));
+    this.texture.needsUpdate = true;
   }
 
   /** The picture as it is now. */
@@ -144,8 +190,7 @@ export class Print {
     if (!this.project.poster) return;
     const image = new Image();
     image.crossOrigin = 'anonymous';
-    // The homepage caches this file without CORS headers, which a canvas may not read. A query keeps the two apart.
-    image.src = `${this.project.poster}?print`;
+    image.src = posterUrl(this.project.poster);
     try {
       await image.decode();
     } catch {
@@ -201,23 +246,41 @@ export class Print {
   }
 
   private drawCaption(): void {
-    const { context: c, layout: { picture }, project } = this;
-    const left = 0.065 * WIDTH;
-    const right = WIDTH - left;
-    const top = (picture.y + picture.height) * WIDTH;
+    const { context: c, layout: { picture } } = this;
     c.textBaseline = 'alphabetic';
     c.fillStyle = FAINT;
-    c.font = '400 27px "Roboto Slab"';
+    c.font = `400 ${DATE_PIXELS}px "Roboto Slab"`;
     c.textAlign = 'right';
-    c.fillText(this.number, right, top + 137);
+    c.fillText(this.number, WIDTH - CAPTION_LEFT, (picture.y + picture.height) * WIDTH + DATE_LINE);
+    this.lines.forEach((line) => this.drawLine(line, this.lent));
+  }
+
+  private line(text: string, color: string, { width, ascent, descent }: Measure, size: number, baseline: number): Line {
+    const { picture } = this.layout;
+    return {
+      text,
+      color,
+      seen: SEEN[color]!,
+      x: CAPTION_LEFT / WIDTH,
+      y: picture.y + picture.height + (baseline - ascent * size) / WIDTH,
+      width: (width * size) / WIDTH,
+      height: ((ascent + descent) * size) / WIDTH,
+    };
+  }
+
+  /** Draws a line, or blank paper where it was. */
+  private drawLine({ text, color, x, y, width, height }: Line, blank: boolean): void {
+    const { context: c } = this;
+    if (blank) {
+      c.fillStyle = PAPER;
+      c.fillRect(x * WIDTH - 4, y * WIDTH, width * WIDTH + 8, height * WIDTH);
+      return;
+    }
+    const [weight, face] = color === INK ? [TITLE_WEIGHT, measure(text, TITLE_WEIGHT)] : [400, measure(text, 400)];
+    const size = (height * WIDTH) / (face.ascent + face.descent);
     c.textAlign = 'left';
-    c.fillText(project.date, left, top + 137);
-    c.fillStyle = INK;
-    let size = 58;
-    do {
-      size -= 2;
-      c.font = `600 ${size}px "Roboto Slab"`;
-    } while (size > 28 && c.measureText(project.name).width > right - left);
-    c.fillText(project.name, left, top + 82);
+    c.fillStyle = color;
+    c.font = `${weight} ${size}px "Roboto Slab"`;
+    c.fillText(text, x * WIDTH, y * WIDTH + face.ascent * size);
   }
 }

@@ -2,25 +2,71 @@
    Global Styles and Variables
    ========================= */
 
+@font-face {
+    font-family: "Roboto Slab";
+    font-weight: 100 900;
+    font-display: block;
+    src: url("../assets/fonts/roboto-slab-v36-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* `base.html` preloads this one by the same URL. */
+@font-face {
+    font-family: "Roboto Slab";
+    font-weight: 100 900;
+    font-display: block;
+    src: url("../assets/fonts/roboto-slab-v36-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-    --primary-color: #e0e0e0;
-    --secondary-color: #2e3233;
-    --highlight-color: #ff8940;
-    --background-rgb: 10, 10, 10;
+    color-scheme: dark;
+
+    /* The room the roll hangs in, its paper, and what is printed on either. */
+    --background-rgb: 28, 27, 25;
     --background-color: rgb(var(--background-rgb));
-    --font-size-base: 16px;
-    --font-size-small: 0.7em;
-    --font-size-medium: 1em;
-    --font-size-large: 1.3em;
+    --primary-color: #ece8df;
+    --muted-color: #a8a197;
+    --secondary-color: #2f2d2a;
+    --highlight-color: #ff8940;
+    --paper: #f4f1ea;
+    --ink: #1b1a18;
+    --ink-muted: #756f64;
+
+    --text-small: 0.875rem;
+    --text-body: 1rem;
+    --text-heading: 1.125rem;
+    --text-title: 1.5rem;
+    --weight-body: 300;
+    --weight-strong: 600;
+    --leading-title: 1.2;
+    --leading-body: 1.6;
+
     --spacing-small: 0.5rem;
     --spacing-medium: 1rem;
     --spacing-large: 2rem;
     --content-block-space: 1.5rem;
+    --page-margin: 2rem;
+    /* What there is to read. */
+    --column: 45rem;
+    --button-size: 2.75rem;
+    /* From the top of the window, level with the site header. */
+    --button-top: 1.625rem;
+    /* An open project starts just clear of it. Its picture leaves room for its caption and a few lines. */
+    --project-top: calc(var(--button-top) + var(--button-size) + 0.25rem);
+    --hero-height: max(50svh, 100svh - 20.75rem);
+
     --transition-duration: 0.3s;
     --transition-ease: ease-in-out;
     --media-aspect-fallback: 16 / 9;
     --media-inline-padding: clamp(0.75rem, 2vw, 1.5rem);
     --media-max-height: calc(100svh - (var(--media-inline-padding) * 2));
+
+    @media (max-width: 768px) {
+        --page-margin: 1rem;
+        --button-top: 0.5rem;
+        --hero-height: 72svh;
+    }
 }
 
 *, *::before, *::after {
@@ -37,14 +83,15 @@
 body {
     font-family: "Roboto Slab", serif;
     font-optical-sizing: auto;
-    font-weight: 100;
-    line-height: 1.6;
+    font-weight: var(--weight-body);
+    line-height: var(--leading-body);
     color: var(--primary-color);
     background-color: var(--background-color);
     margin: 0;
     padding: 0;
-    font-size: var(--font-size-base);
-    overflow-x: hidden;
+    font-size: var(--text-body);
+    /* Not `hidden`, which would make it a scroll container, and nothing in it could stick to the window. */
+    overflow-x: clip;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -59,7 +106,7 @@ html {
     background-color: var(--background-color);
 }
 
-/* Touch keeps pull-to-refresh. On `html` alone: `body` is a scroll container too, and would swallow the wheel. */
+/* Touch keeps pull-to-refresh. */
 @media (pointer: fine) {
     html {
         overscroll-behavior: none;
@@ -71,23 +118,29 @@ html {
 }
 
 main {
-    padding: var(--spacing-medium);
+    padding: var(--spacing-medium) var(--page-margin);
     margin: 0 auto;
     width: 100%;
     flex: 1;
-    @media (max-width: 768px) {
-        padding: var(--spacing-small);
-    }
 }
 
 h1, h2, h3, h4, h5, h6 {
     margin-top: 0;
     margin-bottom: var(--spacing-small);
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-title);
+    text-wrap: balance;
 }
+
+h1, h2 { font-size: var(--text-title); }
+h3 { font-size: var(--text-heading); }
 
 * + h1, * + h2 { margin-top: 2rem; }
 * + h3 { margin-top: 1.5rem; }
 * + h4, * + h5, * + h6 { margin-top: 1.25rem; }
+
+b, strong { font-weight: var(--weight-strong); }
 
 a {
     text-decoration: none;
@@ -103,96 +156,67 @@ a:hover {
    Site header
    ========================= */
 
+/* Until the font is here: see `base.html`. */
+.is-typeless body > :is(header, footer) { visibility: hidden; }
+
 #main-header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
-    padding: var(--spacing-large);
+    align-items: center;
+    padding: var(--page-margin);
     width: 100%;
-    color: var(--secondary-color);
-    text-decoration: none;
-    @media(max-width: 768px) {
-        padding: 0 var(--spacing-medium) var(--spacing-medium) var(--spacing-medium);
-    }
 }
 
 #main-header h1 {
-    margin: 0; 
-    padding: 0;
-}
-
-#main-header h1 a {
-    display: inline-block;
-    vertical-align: bottom;
-}
-
-#main-header * {
-    color: var(--secondary-color);
-    text-decoration: none;
+    margin: 0;
+    line-height: var(--leading-title);
 }
 
 #main-header a {
     color: var(--primary-color);
+    text-decoration: none;
+    white-space: nowrap;
 }
 
+#main-header a:hover { color: var(--highlight-color); }
+
 #main-header .site-title {
-    font-size: var(--font-size-large);
-    margin: 0;
-    white-space: nowrap;
-    @media(max-width: 768px) {
-        font-size: var(--font-size-small);
+    @media (max-width: 768px) {
+        font-size: 1.25rem;
     }
 }
 
 #main-header nav {
     display: flex;
-    gap: var(--spacing-medium);
+    gap: 1.5rem;
     flex-shrink: 0;
     @media (max-width: 768px) {
-        gap: var(--spacing-small);
+        gap: var(--spacing-medium);
     }
 }
 
-#main-header nav a,
-#main-header nav .magic-button-btn {
-    font-size: var(--font-size-medium);
+#main-header nav a {
     font-weight: 500;
-    padding: var(--spacing-small);
-    white-space: nowrap;
-    transition: color var(--transition-duration) var(--transition-ease);
     @media (max-width: 768px) {
-        font-size: 0.85em;
-        padding: 0.35rem;
+        font-size: var(--text-small);
     }
-}
-
-#main-header .site-title:hover,
-#main-header nav a:hover,
-#main-header nav .magic-button-btn:hover {
-    color: var(--highlight-color);
 }
 
 #main-header .magic-button-icon {
-    width: var(--font-size-base);
-    height: var(--font-size-base);
-    margin-right: var(--spacing-small);
-    flex-shrink: 0;
-    transform: translateX(4px) translateY(2px);
-    @media (max-width: 768px) {
-        width: 0.85em;
-        height: 0.85em;
-        margin-right: 0.25rem;
-    }
+    width: 1em;
+    height: 1em;
+    margin-right: 0.25em;
+    vertical-align: -0.125em;
 }
 
 footer {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     gap: 1.1rem;
-    padding: 0.9rem var(--spacing-medium);
+    padding: var(--spacing-medium) var(--page-margin);
     margin-top: auto;
-    color: rgba(255, 255, 255, 0.25);
+    color: var(--muted-color);
 }
 
 .social-links ul {
@@ -201,25 +225,79 @@ footer {
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: var(--spacing-medium);
 }
 
 .social-links li a {
-    color: rgba(255, 255, 255, 0.3);
-    font-size: 1.275em;
+    color: inherit;
+    font-size: 1.25rem;
     display: flex;
     align-items: center;
-    transition: color var(--transition-duration) var(--transition-ease);
 }
 
-.social-links li a:hover {
-    color: var(--highlight-color);
+.social-links li a:hover { color: var(--highlight-color); }
+
+.footer-copyright { font-size: var(--text-small); }
+
+/* =========================
+   Icon buttons: the icon alone, in a square big enough for a finger
+   ========================= */
+
+.icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: var(--button-size);
+    height: var(--button-size);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary-color);
+    cursor: pointer;
+    /* For when a bright picture scrolls past under it. */
+    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.55));
+    transition: color 0.2s ease, opacity 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
 }
 
-.footer-copyright {
-    font-size: 0.975em;
-    color: rgba(255, 255, 255, 0.2);
-    letter-spacing: 0.03em;
+@media (hover: hover) {
+    .icon-button:hover { color: var(--highlight-color); }
+}
+
+.icon-button:focus-visible {
+    outline: 2px solid var(--highlight-color);
+    outline-offset: -2px;
+}
+
+/* Its X is drawn, so that it sits dead centre in any font, and reaches the page's margin, not the square. */
+.close-button { margin-right: -0.8rem; }
+
+.close-button::before,
+.close-button::after {
+    content: '';
+    grid-area: 1 / 1;
+    width: 1.625rem;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    rotate: 45deg;
+}
+
+.close-button::after { rotate: -45deg; }
+
+/* =========================
+   A sheet off the roll
+   ========================= */
+
+.paper-sheet {
+    /* The roll's dimples, each lit from the upper left. */
+    background:
+        radial-gradient(circle at 60% 62%, rgba(255, 255, 255, 0.9) 6%, transparent 15%) 0 0 / 0.62em 0.62em,
+        radial-gradient(circle at 50% 50%, rgba(120, 108, 86, 0.3) 6%, transparent 17%) 0 0 / 0.62em 0.62em,
+        linear-gradient(100deg, #f3f0e9, #e6e1d6);
+    color: var(--ink);
+    /* In ems, so a sheet's shadow is the same on the pile as on its way there. */
+    box-shadow: 0 0.08em 0.08em rgba(0, 0, 0, 0.4), 0 0.4em 1.1em rgba(0, 0, 0, 0.4);
 }
 
 /* =========================
@@ -228,7 +306,7 @@ footer {
 
 .copy-text-link {
     color: var(--highlight-color);
-    font-weight: bold;
+    font-weight: var(--weight-strong);
     text-decoration: none;
     position: relative;
     cursor: pointer;
@@ -275,7 +353,7 @@ footer {
     color: var(--background-color);
     padding: 0.5rem 1rem;
     border-radius: 5px;
-    font-size: var(--font-size-small);
+    font-size: var(--text-small);
     font-weight: 500;
     z-index: 1000;
     opacity: 0;
@@ -298,15 +376,11 @@ footer {
 }
 
 .about-content {
-    max-width: 800px;
-    padding: 1rem;
+    max-width: var(--column);
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    @media (max-width: 768px) {
-        padding: 0px;
-    }
 }
 
 .about-content ul {
@@ -338,25 +412,25 @@ footer {
     animation-delay: 0.15s;
 }
 
-.about-details li {
-    color: #b7b7b7
-}
-
 /* =========================
    Error pages
    ========================= */
 
 .error-page {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 100vh;
-    text-align: center;
-    padding: var(--spacing-medium);
-    @media (max-width: 768px) {
-        padding: var(--spacing-small);
-    }
+    display: grid;
+    place-items: center;
+    padding: 12svh 0 var(--spacing-large);
 }
+
+.error-page .paper-sheet {
+    width: min(100%, 20rem);
+    padding: 3.5rem var(--spacing-medium);
+    text-align: center;
+    rotate: -2deg;
+}
+
+.error-page p { margin: 0 0 var(--spacing-large); }
+.error-page a { color: inherit; font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 0.2em; }
 
 /* =========================
    Misc
@@ -364,7 +438,7 @@ footer {
 
 dt {
     font-style: italic;
-    font-weight: bold;
+    font-weight: var(--weight-strong);
 }
 
 hr {
@@ -377,6 +451,5 @@ hr {
 hr::after {
     content: '⁂';
     font-size: 1.4rem;
-    color: var(--primary-color);
-    opacity: 0.5;
+    color: var(--muted-color);
 }

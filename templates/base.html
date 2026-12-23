@@ -13,11 +13,14 @@
         <meta property="og:type" content="website">
         <meta property="og:url" content="{{ request.url }}">
         <meta property="og:image" content="{{ og_image_link if og_image_link else '' }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@100..900&display=block" rel="stylesheet">
+    <meta name="color-scheme" content="dark">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/assets/fonts/roboto-slab-v36-latin.woff2">
     <link rel="stylesheet" href="{{ static_url(request, 'css/styles.css') }}">
+    {# The icons would paint before the words they stand beside. #}
+    <script>
+        document.documentElement.classList.add('is-typeless');
+        document.fonts.load('600 1em "Roboto Slab"').finally(() => document.documentElement.classList.remove('is-typeless'));
+    </script>
     <link rel="icon" type="image/x-icon" href="{{ static_url(request, 'assets/favicon.ico') }}">
     <link rel="alternate" type="application/rss+xml" title="Billy Bjork RSS Feed" href="/feed.xml">
 
@@ -32,7 +35,7 @@
     <header id="main-header">
         <h1><a href="/" class="site-title">Billy Bjork</a></h1>
         <nav>
-            <a href="https://www.magicbutton.studio/" class="magic-button-btn" target="_blank" rel="noopener noreferrer">
+            <a href="https://www.magicbutton.studio/" target="_blank" rel="noopener noreferrer">
                 <img src="{{ static_url(request, 'assets/magic-button.webp') }}" alt="Magic Button icon" class="magic-button-icon" fetchpriority="high">
                 Magic Button
             </a>

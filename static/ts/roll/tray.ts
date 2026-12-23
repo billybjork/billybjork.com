@@ -1,5 +1,7 @@
 import { focusQuietly, hushFocus } from '../core/quiet-focus';
 import { watchReducedMotion } from '../core/reduced-motion';
+import { between, FlyingCaption, quadOf, textRect, type Piece, type Quad } from './caption';
+import type { PageCaption } from './detail';
 
 const SPREAD_MS = 560;
 const GATHER_MS = 440;
@@ -8,6 +10,8 @@ const STAGGER_MS = 28;
 const STAGGER_TOTAL_MS = 320;
 const LIFT_MS = 520;
 const LIFT_EASING = 'cubic-bezier(0.5, 0, 0.15, 1)';
+/** The tray's own sheets fade over this long as one of them goes: `.roll-tray-sheets` in the stylesheet. */
+const FADE_MS = 300;
 const EASING = 'cubic-bezier(0.3, 0.9, 0.25, 1)';
 
 export interface TrayParts {
@@ -15,6 +19,8 @@ export interface TrayParts {
   pile: HTMLElement;
   /** Draws the sheet with this index. */
   ticket(index: number): HTMLElement;
+  /** The page's title and date, for the ones on a sheet to go to. */
+  caption: PageCaption;
   onPick(index: number): void;
 }
 
@@ -118,6 +124,7 @@ export class Tray {
       lifted.append(still);
       still.animate({ opacity: [1, 0] }, { duration: LIFT_MS * 0.7, fill: 'forwards' });
     }
+    const caption = this.liftCaption(image.closest<HTMLElement>('.roll-ticket')!);
     const box = image.getBoundingClientRect();
     const scale = Math.max(image.offsetWidth / page.width, image.offsetHeight / page.height);
     const x = box.x + box.width / 2 - (page.x + page.width / 2);
@@ -131,10 +138,65 @@ export class Tray {
     ];
     this.parts.dialog.append(lifted);
     image.style.visibility = 'hidden';
-    await lifted.animate(back ? path.reverse() : path, { duration: LIFT_MS, easing: LIFT_EASING, fill: 'both' }).finished;
+    const move = lifted.animate(back ? path.reverse() : path, { duration: LIFT_MS, easing: LIFT_EASING, fill: 'both' });
+    const follow = (): void => {
+      const { progress } = move.effect!.getComputedTiming();
+      const faded = Math.min(1, Number(move.currentTime ?? 0) / FADE_MS);
+      caption.follow(back ? 1 - (progress ?? 1) : progress ?? 1, back ? faded : 1 - faded);
+      if (move.playState === 'running') requestAnimationFrame(follow);
+    };
+    follow();
+    await move.finished;
     if (!back) return;
     image.style.visibility = '';
     lifted.remove();
+    caption.settle();
+  }
+
+  /** Takes the title and date off a ticket. It may break the title where the page does not, so each word flies alone. */
+  private liftCaption(ticket: HTMLElement): { follow(part: number, ink: number): void; settle(): void } {
+    const { title, date, shift } = this.parts.caption;
+    const name = ticket.querySelector<HTMLElement>('.roll-ticket-name')!;
+    const when = ticket.querySelector<HTMLElement>('.roll-ticket-date')!;
+    const placed = getComputedStyle(ticket);
+    const lean = placed.rotate === 'none' ? 0 : parseFloat(placed.rotate) * (Math.PI / 180);
+    // Measured upright, then leaned about the ticket's middle.
+    Object.assign(ticket.style, { transition: 'none', rotate: '0deg' });
+    const box = ticket.getBoundingClientRect();
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const leaned = (rect: DOMRect): Quad => quadOf(rect).map(({ x, y }) => ({
+      x: middle.x + (x - middle.x) * Math.cos(lean) - (y - middle.y) * Math.sin(lean),
+      y: middle.y + (x - middle.x) * Math.sin(lean) + (y - middle.y) * Math.cos(lean),
+    })) as Quad;
+    const from: Quad[] = [];
+    const pieces: Piece[] = [];
+    const add = (on: HTMLElement, like: HTMLElement, text: string, start: number): void => {
+      if (!text) return;
+      const { x, y, width, height } = textRect(like, start, start + text.length);
+      from.push(leaned(textRect(on, start, start + text.length)));
+      pieces.push({ text, like, page: new DOMRect(x, y + shift, width, height), ink: getComputedStyle(on).color });
+    };
+    [...title.textContent!.matchAll(/\S+/g)].forEach(({ 0: word, index }) => add(name, title, word, index));
+    add(when, date, date.textContent!, 0);
+    ticket.style.rotate = '';
+    void ticket.offsetWidth;
+    ticket.style.transition = '';
+    [name, when].forEach((line) => {
+      line.style.visibility = 'hidden';
+    });
+    const caption = new FlyingCaption(this.parts.dialog, pieces);
+    return {
+      follow: (part, ink) => {
+        caption.place(from.map((quad, i) => between(quad, quadOf(pieces[i]!.page), part)));
+        caption.ink(ink);
+      },
+      settle: () => {
+        [name, when].forEach((line) => {
+          line.style.visibility = '';
+        });
+        caption.remove();
+      },
+    };
   }
 
   /** Back onto the pile, from wherever the sheets are. */
@@ -174,7 +236,7 @@ export class Tray {
     const { dialog, pile } = this.parts;
     pile.classList.remove('is-dealt');
     dialog.classList.remove('is-spread', 'is-lifting');
-    dialog.querySelector('.roll-lifted')?.remove();
+    dialog.querySelectorAll('.roll-lifted, .roll-caption').forEach((left) => left.remove());
     this.gathering = null;
     this.sheets.replaceChildren();
   }

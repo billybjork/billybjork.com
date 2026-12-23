@@ -43,10 +43,9 @@ function createLightboxOverlay(): { overlay: HTMLElement; closeButton: HTMLButto
   overlay.className = 'image-lightbox';
 
   const closeButton = document.createElement('button');
-  closeButton.className = 'image-lightbox-close';
+  closeButton.className = 'image-lightbox-close icon-button close-button';
   closeButton.setAttribute('type', 'button');
   closeButton.setAttribute('aria-label', 'Close media');
-  closeButton.innerHTML = '&times;';
 
   overlay.appendChild(closeButton);
   return { overlay, closeButton };

@@ -6,17 +6,18 @@ import { watchReducedMotion } from '../core/reduced-motion';
 import { DRAWN_COLUMNS, drape, drawnRows, sheetGeometry, smooth } from './drape';
 import { Feed, tears } from './feed';
 import { holder, roomLight, tube } from './fixture';
-import { CORE_RADIUS, layoutSheets, leastFed, presentedAt, rollRadius, type SheetLayout } from './layout';
+import { CORE_RADIUS, layoutSheets, leastFed, presentedAt, rollRadius, type Picture, type SheetLayout } from './layout';
 import { Surfaces, type PaperMaterial } from './materials';
 import { COLUMNS, Paper, STEP_SECONDS, type Sheet } from './paper';
-import { PAPER, Print, type Project } from './print';
+import type { Point } from './caption';
+import { PAPER, Print, type Line, type Project } from './print';
 import { END_REACH, layersTexture, occlusionTexture, PLASTER_TILE } from './textures';
 
 const FIELD_OF_VIEW = 26;
 const TURN = -0.4;
 const WALL = -0.62;
 /** From the canvas top to the roll, clear of the page header. */
-const HEADER_PIXELS = 84;
+const HEADER_PIXELS = 112;
 const MAX_STEPS_PER_FRAME = 5;
 /** The roll is heavy: a mouse faster than this leaves it behind, and the paper takes the strain. */
 const HELD_SPEED = 1.2;
@@ -26,6 +27,11 @@ const CLICK_PIXELS = 7;
 const REST_MS = 320;
 const FLY_MS = 760;
 const PRINTS_KEPT = 12;
+/** The page's `--background-color`. */
+const PAGE = '#1c1b19';
+/** The roll is hung with its first pictures on it, or without them if they take longer than this. */
+const PICTURES_MS = 2500;
+const OUTLINE_STEPS = 6;
 
 interface Drawn {
   mesh: Mesh<BufferGeometry, PaperMaterial>;
@@ -54,8 +60,25 @@ interface Flight {
   to: Float32Array;
   startedAt: number;
   opening: boolean;
+  follow: Follow | null;
   done: (flew: boolean) => void;
 }
+
+/** A sheet in flight. Places on it are in sheet widths from its top left. */
+export interface FlyingSheet {
+  /** How far its picture's lower edge is on its way: 0 on the roll, 1 on the page. */
+  part: number;
+  /** Its title and date, which it does not show itself. */
+  lines: [Line, Line];
+  picture: Picture;
+  onScreen(x: number, y: number): Point;
+  /** Where that place is on the roll. */
+  onRoll(x: number, y: number): Point;
+  /** What is left of the paper. */
+  outline(): Point[];
+}
+
+export type Follow = (sheet: FlyingSheet) => void;
 
 export interface SceneEvents {
   onOpen(index: number): void;
@@ -68,7 +91,9 @@ export interface SceneEvents {
 
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 /** The margins are trimmed away while the sheet is on its way, so what lands is only the picture. */
-const trimmed = (out: number): number => ease(clamp01((out - 0.3) / 0.5));
+const trimmed = (out: number): number => ease(clamp01((out - 0.2) / 0.5));
+/** How far a row is on its way, by its height on the sheet. The free edge leads and the torn edge trails, so it peels rather than slides. */
+const partOf = (out: number, up: number): number => ease(clamp01((out - up * 0.12) / 0.88));
 /** Where a point on the roll's end is on its texture. */
 const onEnd = (at: number): number => 0.5 + at / END_REACH / 2;
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -99,7 +124,7 @@ export class RollScene {
   private pressed: number | null = null;
   private flight: Flight | null = null;
   private openSheet: number | null = null;
-  private paused = false;
+  private paused = true;
   private reducedMotion = false;
   /** Which way the wheel unrolls. The first turn decides: at the start there is nothing to wind back. */
   private wheelSign = 0;
@@ -153,7 +178,7 @@ export class RollScene {
     );
     this.veil = new Mesh(
       new PlaneGeometry(1, 1),
-      new MeshBasicMaterial({ color: '#0a0a0a', transparent: true, opacity: 0, depthTest: false, depthWrite: false })
+      new MeshBasicMaterial({ color: PAGE, transparent: true, opacity: 0, depthTest: false, depthWrite: false })
     );
     this.veil.renderOrder = 5;
     this.veil.visible = false;
@@ -173,6 +198,17 @@ export class RollScene {
     this.unrollFirst();
     this.prepareFlight();
     requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** Starts the roll turning, once its first sheets are printed. By the time this resolves it has been drawn. */
+  async hang(): Promise<void> {
+    const prints = this.layouts.slice(0, 2).map((_, index) => this.draw(index).print.ready);
+    await Promise.race([Promise.all(prints), new Promise((resolve) => setTimeout(resolve, PICTURES_MS))]);
+    if (this.openSheet === null) {
+      this.restlessUntil = performance.now() + 900;
+      this.paused = false;
+    }
+    for (let drawn = 0; drawn < 2; drawn += 1) await new Promise(requestAnimationFrame);
   }
 
   /** The canvas now starts this far above the window: see `rise`. The view through the window stays the same. */
@@ -219,9 +255,12 @@ export class RollScene {
 
   /**
    * Takes a sheet off the roll and lays it flat over `target`, in canvas pixels, or puts it back
-   * with `carried` in its picture. False if the sheet had nowhere to fly from.
+   * with `carried` in its picture. `follow` takes its title and date along, each frame. False if the
+   * sheet had nowhere to fly from.
    */
-  fly(index: number, target: DOMRect, opening: boolean, carried: HTMLCanvasElement | null = null): Promise<boolean> {
+  fly(
+    index: number, target: DOMRect, opening: boolean, follow: Follow | null = null, carried: HTMLCanvasElement | null = null
+  ): Promise<boolean> {
     this.paused = false;
     this.openSheet = index;
     const sheet = this.paper.sheets[index]!;
@@ -235,6 +274,7 @@ export class RollScene {
     this.endFlight();
     const { print, mesh: hanging } = this.draw(index);
     if (carried) print.carry(carried, performance.now() / 1000);
+    if (follow) print.lend(true);
     const { picture, height } = sheet.layout;
     const material = this.flying!;
     material.map = print.texture;
@@ -253,7 +293,7 @@ export class RollScene {
     const to = this.flatOver(drawnRows(sheet.rows), sheet.layout, target);
     this.veil.visible = true;
     return new Promise((done) => {
-      this.flight = { mesh, from, to, startedAt: performance.now(), opening, done };
+      this.flight = { mesh, from, to, startedAt: performance.now(), opening, follow, done };
     });
   }
 
@@ -555,21 +595,19 @@ export class RollScene {
     const at = position.array as Float32Array;
     const rows = at.length / 3 / DRAWN_COLUMNS;
     for (let row = 0; row < rows; row += 1) {
-      // The free edge leads and the torn edge trails, so it peels rather than slides.
-      const lag = (row / (rows - 1)) * 0.12;
-      const part = ease(clamp01((out - lag) / 0.88));
-      const lift = Math.sin(part * Math.PI) * 0.35;
+      const part = partOf(out, row / (rows - 1));
       for (let column = 0; column < DRAWN_COLUMNS; column += 1) {
         const i = (row * DRAWN_COLUMNS + column) * 3;
         for (let axis = 0; axis < 3; axis += 1) {
           at[i + axis] = flight.from[i + axis]! + (flight.to[i + axis]! - flight.from[i + axis]!) * part;
         }
-        at[i + 2] = at[i + 2]! + lift;
       }
     }
     position.needsUpdate = true;
     smooth(flight.mesh.geometry);
     flight.mesh.material.userData.bare.value = trimmed(out);
+
+    flight.follow?.(this.onTheWay(flight, out));
 
     // The room is back to full light by the time the sheet is.
     this.veil.material.opacity = clamp01(ease(out) * 1.25);
@@ -579,6 +617,50 @@ export class RollScene {
     // An opened sheet stays until the page has faded in over it.
     if (flight.opening) this.landed = flight.mesh;
     flight.done(true);
+  }
+
+  private onTheWay({ mesh, from }: Flight, out: number): FlyingSheet {
+    const { layout } = this.paper.sheets[this.openSheet!]!;
+    const { picture, height } = layout;
+    const now = mesh.geometry.getAttribute('position').array as Float32Array;
+    const rows = now.length / 3 / DRAWN_COLUMNS;
+    const point = new Vector3();
+    const near = new Vector3();
+    const locate = (at: Float32Array, x: number, y: number): Point => {
+      const column = clamp01(x) * (DRAWN_COLUMNS - 1), row = clamp01(1 - y / height) * (rows - 1);
+      const left = Math.min(DRAWN_COLUMNS - 2, Math.floor(column)), below = Math.min(rows - 2, Math.floor(row));
+      const across = column - left, up = row - below;
+      point.set(0, 0, 0);
+      for (const [r, c, weight] of [
+        [0, 0, (1 - up) * (1 - across)], [0, 1, (1 - up) * across], [1, 0, up * (1 - across)], [1, 1, up * across],
+      ] as const) point.addScaledVector(near.fromArray(at, ((below + r) * DRAWN_COLUMNS + left + c) * 3), weight);
+      return this.toWindow(point);
+    };
+    const onScreen = (x: number, y: number): Point => locate(now, x, y);
+    const bare = trimmed(out);
+    const left = picture.x * bare, right = 1 - (1 - picture.x - picture.width) * bare;
+    const top = picture.y * bare, bottom = height - (height - picture.y - picture.height) * bare;
+    const corners = [[left, top], [right, top], [right, bottom], [left, bottom]] as const;
+    return {
+      part: partOf(out, 1 - (picture.y + picture.height) / height),
+      picture,
+      onRoll: (x, y) => locate(from, x, y),
+      lines: this.drawn.get(this.openSheet!)!.print.lines,
+      onScreen,
+      outline: () => corners.flatMap(([x, y], i) => {
+        const [toX, toY] = corners[(i + 1) % 4]!;
+        return Array.from({ length: OUTLINE_STEPS }, (_, step) => {
+          const part = step / OUTLINE_STEPS;
+          return onScreen(x + (toX - x) * part, y + (toY - y) * part);
+        });
+      }),
+    };
+  }
+
+  /** In window pixels. */
+  private toWindow(world: Vector3): Point {
+    world.project(this.camera);
+    return { x: ((world.x + 1) / 2) * window.innerWidth, y: ((1 - world.y) / 2) * this.tallest - this.above };
   }
 
   private landed: Flight['mesh'] | null = null;
@@ -595,7 +677,10 @@ export class RollScene {
     if (wasClosing) {
       // Hidden earlier this frame, while its double was still in the air.
       const hanging = this.openSheet === null ? null : this.drawn.get(this.openSheet);
-      if (hanging) hanging.mesh.visible = true;
+      if (hanging) {
+        hanging.mesh.visible = true;
+        hanging.print.lend(false);
+      }
       this.openSheet = null;
       this.veil.visible = false;
       this.restlessUntil = performance.now() + REST_MS;
@@ -651,16 +736,20 @@ export class RollScene {
   private pick(x: number, y: number): { sheet: number; row: number; column: number } | null {
     const point = new Vector3();
     let best: { sheet: number; row: number; column: number } | null = null;
-    let nearest = this.pixelsPerSheet * 0.085;
+    const reach = this.pixelsPerSheet * 0.085;
+    let nearest = Infinity;
     this.paper.sheets.forEach((sheet) => {
       if (!sheet.live || sheet.state !== 'attached') return;
       for (let i = 0; i < sheet.at.length; i += 3) {
-        // The back of the roll projects onto its front.
-        if (sheet.at[i + 1]! > 0 && sheet.at[i + 2]! < 0) continue;
-        this.roll.localToWorld(point.fromArray(sheet.at, i)).project(this.camera);
-        const away = Math.hypot(((point.x + 1) / 2) * window.innerWidth - x, ((1 - point.y) / 2) * this.tallest - this.above - y);
-        if (away < nearest) {
-          nearest = away;
+        // Paper round the back of the roll is out of sight.
+        const ahead = sheet.at[i + 2]!;
+        if (ahead < 0) continue;
+        const at = this.toWindow(this.roll.localToWorld(point.fromArray(sheet.at, i)));
+        const away = Math.hypot(at.x - x, at.y - y);
+        // What hangs in front hides what is wound behind it.
+        const behind = away - ahead * this.pixelsPerSheet * 0.5;
+        if (away < reach && behind < nearest) {
+          nearest = behind;
           const particle = i / 3;
           best = { sheet: sheet.index, row: Math.floor(particle / COLUMNS), column: particle % COLUMNS };
         }

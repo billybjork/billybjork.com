@@ -1,9 +1,4 @@
 /* Styles for the homepage (templates/index.html). */
-body {
-    margin: 0;
-    overflow-x: hidden;
-}
-
 #main-header {
     visibility: visible;
     transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s linear 0s;
@@ -32,12 +27,8 @@ body.pc-moving > footer {
     opacity: 0;
 }
 
-/* On a phone an open project is all there is, and one that fits does not scroll. */
-@media (max-width: 768px) {
-    body.pc-detail-mode > footer:not(.pc-pinned) {
-        display: none;
-    }
-}
+/* An open project is all there is, and one that fits does not scroll. */
+body.pc-detail-mode > footer:not(.pc-pinned) { display: none; }
 
 /* Held where it was on screen while the page around it changes. */
 .pc-pinned {
@@ -58,7 +49,7 @@ body.pc-detail-mode.pc-header-collapsed #main-header {
 
 /* Remove main element padding in compact mode so project sits at viewport top */
 body.pc-detail-mode.pc-header-collapsed main {
-    padding-top: 0;
+    padding-block: 0;
 }
 
 /* The whole page, so the canvas can scroll with it without making it any longer. */
@@ -89,7 +80,6 @@ body.pc-detail-mode.pc-header-collapsed main {
 .page-container {
     max-width: 900px;
     margin: 0 auto;
-    padding: 0 1rem;
 }
 
 .page-container .pc-project {
@@ -133,7 +123,7 @@ body.pc-detail-mode.pc-header-collapsed main {
 
 .page-container.pc-single-project-compact .pc-project.pc-open,
 .pc-project.pc-hero-expanded {
-    --pc-stage-toolbar-height: clamp(2.6rem, 5.5vh, 3.35rem);
+    --pc-stage-toolbar-height: var(--project-top);
 }
 
 .pc-card-link,
@@ -142,19 +132,13 @@ body.pc-detail-mode.pc-header-collapsed main {
     -webkit-tap-highlight-color: transparent;
 }
 
-.pc-project-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    cursor: pointer;
-}
+.pc-project-header { cursor: pointer; }
 
 .pc-project-main {
     position: relative;
     z-index: 30;
-    max-width: 640px;
-    margin: 0.9rem auto 0;
+    max-width: var(--column);
+    margin: 1.5rem auto 0;
     display: none;
     opacity: 0;
     transform: translateY(0);
@@ -194,10 +178,9 @@ body.editing .pc-project-header {
     z-index: 1;
 }
 
-.pc-card-link:focus-visible,
-.pc-stage-toolbar button:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 3px;
+.pc-card-link:focus-visible {
+    outline: 2px solid var(--highlight-color);
+    outline-offset: 4px;
 }
 
 /* Focus that script moved here, which nobody needs pointed out: see `focusQuietly`. */
@@ -220,22 +203,24 @@ body.editing .pc-project-header {
 }
 
 .pc-stage-toolbar {
-    width: 100%;
-    max-width: none;
-    margin: 0 auto;
+    /* In the window's corner, over whatever scrolls past. */
+    position: sticky;
+    z-index: 35;
+    top: 0;
+    margin-right: calc((100% - 100vw) / 2 + var(--page-margin));
     height: var(--pc-stage-toolbar-height);
+    padding-top: var(--button-top);
     display: flex;
     justify-content: flex-end;
-    align-items: center;
+    gap: var(--spacing-small);
+    align-items: flex-start;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.18s ease;
 }
 
-.pc-project.pc-content-visible .pc-stage-toolbar {
-    opacity: 1;
-    pointer-events: auto;
-}
+.pc-project.pc-content-visible .pc-stage-toolbar { opacity: 1; }
+.pc-project.pc-content-visible .pc-stage-toolbar button { pointer-events: auto; }
 
 .pc-thumbnail-container {
     flex-shrink: 0;
@@ -277,67 +262,23 @@ body.editing .pc-project-header {
     display: grid;
     place-items: center;
     padding: 1rem;
-    color: #949494;
+    color: var(--muted-color);
     text-align: center;
 }
 
-.pc-stage-toolbar .pc-close-project {
-    z-index: 35;
-}
-
-.pc-project-title {
-    font-size: 1.1rem;
-    color: #fff;
-    margin: 0 0 0.25rem 0;
-    line-height: 1.15;
-}
-
-.pc-project-meta {
-    font-size: 0.85rem;
-    color: #666;
-}
-
 .pc-close-project {
-    width: clamp(2rem, 2.8vw, 2.5rem);
-    height: clamp(2rem, 2.8vw, 2.5rem);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-    padding: 0;
-    font-size: 1.9rem;
-    border: none;
-    background: none;
-    color: rgba(255, 255, 255, 0.8);
-    cursor: pointer;
-    opacity: 0;
     visibility: hidden;
-    pointer-events: none;
-    transform: scale(0.95);
-    transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease, visibility 0s linear 0.2s;
+    transition: color 0.2s ease, visibility 0s linear 0.2s;
 }
 
 .pc-project.pc-content-visible .pc-close-project {
-    opacity: 1;
     visibility: visible;
-    pointer-events: auto;
-    transform: scale(1);
     transition-delay: 0s;
 }
 
-.pc-edit-project {
-    width: 2.1rem;
-    height: 2.1rem;
-    padding: 0.55rem;
-    border: none;
-    background: none;
-    color: rgba(255, 255, 255, 0.8);
-    cursor: pointer;
-}
-
-.pc-edit-project:hover,
-.pc-close-project:hover {
-    color: #fff;
+.pc-edit-project .icon {
+    font-size: 1.25rem;
+    fill: none;
 }
 
 .pc-thumb-placeholder {
@@ -357,19 +298,16 @@ body.editing .pc-project-header {
 }
 
 .pc-project.pc-hero-expanded .pc-stage {
-    --pc-hero-max-height: calc(100vh - clamp(120px, 18vh, 180px) - var(--pc-stage-toolbar-height));
-    --pc-hero-max-height: calc(100svh - clamp(120px, 18vh, 180px) - var(--pc-stage-toolbar-height));
-    width: min(100%, calc(var(--pc-hero-max-height) * var(--pc-stage-aspect-ratio, 1.7777777778)));
+    width: min(100%, calc(var(--hero-height) * var(--pc-stage-aspect-ratio, 1.7777777778)));
     max-width: none;
 }
 
 .pc-hero-slot {
     position: absolute;
     inset: 0;
-    border-radius: 8px;
     overflow: hidden;
     transform-origin: 0 0;
-    background: #040404;
+    background: var(--background-color);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -380,7 +318,7 @@ body.editing .pc-project-header {
 .pc-project.pc-open .pc-hero-slot {
     background:
         var(--fallback-poster, none) center / cover no-repeat,
-        #040404;
+        var(--background-color);
 }
 
 .pc-hero-slot.slot-visible {
@@ -414,14 +352,13 @@ body.editing .pc-project-header {
 }
 
 .pc-project.pc-open .pc-hero-slot.video-visible {
-    background: #040404;
+    background: var(--background-color);
 }
 
 .pc-project-details {
     display: none;
     opacity: 0;
     transition: opacity 0.22s ease;
-    margin-top: 1rem;
 }
 
 .pc-project.pc-open .pc-project-details {
