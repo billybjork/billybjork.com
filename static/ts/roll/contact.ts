@@ -1,8 +1,7 @@
-/** Paper meeting paper. Sheets face the viewer, so one lies over another along z and each pair keeps its order. */
+/** Paper meeting paper. Sheets face the viewer, so one lies over another along z: the one in the hand over those that hang. */
 
 /** A sheet's points as contact sees them: x, y, z by row from the bottom, then by column. */
 export interface Surface {
-  id: number;
   at: Float32Array;
   columns: number;
   /** Rows from here up are on the roll and do not give way. */
@@ -19,9 +18,7 @@ const THICKNESS = 0.018;
 const FOLD_GAP = 0.06;
 const FOLD_ALONG = 0.2;
 /** Sheets that start out crossed ease apart rather than jump. */
-const MAX_PUSH = 0.02;
-/** A newcomer this little behind still goes in front. */
-const FRONT_BIAS = 0.06;
+const MAX_PUSH = 0.04;
 
 /** The quad under a point: its lowest corner, which triangle, and the weights of that triangle's corners. */
 interface Hit {
@@ -37,36 +34,9 @@ interface Box {
   high: number;
 }
 
-export class Contacts {
-  /** Per overlapping pair, 1 where the first is in front. Kept until they part, so a fast sheet cannot slip through. */
-  private readonly sides = new Map<string, 1 | -1>();
-
-  clear(): void {
-    this.sides.clear();
-  }
-
-  /** Works out which of two sheets is in front, if they have just come to overlap. `over` is the one that prefers to be. */
-  meet(over: Surface, under: Surface): void {
-    const key = `${over.id}/${under.id}`;
-    let sum = 0;
-    let count = 0;
-    const known = this.sides.has(key);
-    const add = (sign: number) => (z: number, hit: Hit): void => {
-      sum += sign * (z - hit.z);
-      count += 1;
-    };
-    eachOverlap(over, under, 1, add(1));
-    eachOverlap(under, over, -1, add(-1));
-    if (count === 0) this.sides.delete(key);
-    else if (!known) this.sides.set(key, sum / count > -FRONT_BIAS ? 1 : -1);
-  }
-
-  separate(over: Surface, under: Surface): void {
-    const side = this.sides.get(`${over.id}/${under.id}`);
-    if (!side) return;
-    push(over, under, side);
-    push(under, over, side === 1 ? -1 : 1);
-  }
+export function separate(over: Surface, under: Surface): void {
+  push(over, under, 1);
+  push(under, over, -1);
 }
 
 /** Keeps a strip from passing through itself where it folds. */

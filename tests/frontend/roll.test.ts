@@ -1,7 +1,9 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { between, matrixOver, quadOf, underPicture, type Quad } from '../../static/ts/roll/caption';
 import { eachOverlap, type Surface } from '../../static/ts/roll/contact';
-import { Feed, tears } from '../../static/ts/roll/feed';
+import { Feed, ripsFromLeft, tears } from '../../static/ts/roll/feed';
+import { Journey } from '../../static/ts/roll/journey';
 import { layoutSheets, leastFed, presentedAt, rollRadius } from '../../static/ts/roll/layout';
 import { COLUMNS, Paper, STEP_SECONDS } from '../../static/ts/roll/paper';
 
@@ -44,6 +46,52 @@ describe('the roll', () => {
     expect(paper.sheets.map(({ state }) => state)).toEqual(['gone', 'gone', 'attached', 'attached']);
   });
 
+  it('keeps a sheet that is let go until it is taken off, however far it falls', () => {
+    const paper = new Paper(sheets, () => {});
+    const fed = presentedAt(sheets[0]!, total);
+    run(paper, fed, 0.3);
+    expect(paper.letGo(0)).toBe(false);
+    paper.tear(0, true);
+    run(paper, fed, 0.4);
+    expect(paper.letGo(0)).toBe(true);
+    run(paper, fed, 2);
+    expect(paper.sheets[0]).toMatchObject({ state: 'leaving', live: true });
+    paper.remove(0);
+    expect(paper.sheets[0]).toMatchObject({ state: 'gone', live: false });
+  });
+
+  it('spins on to the next sheet after a tear without a jump, and without crumpling it', () => {
+    const feed = new Feed();
+    feed.fed = presentedAt(sheets[1]!, total);
+    const paper = new Paper(sheets, () => feed.easeTo(presentedAt(sheets[2]!, total), 34, 0.72));
+    run(paper, feed.fed, 0.5);
+    paper.tear(1, true);
+    const { at, rows, layout } = paper.sheets[2]!;
+    const spacing = layout.height / (rows - 1);
+    let furthest = 0, sharpest = 0;
+    for (let t = 0; t < 1.2; t += STEP_SECONDS) {
+      const before = feed.fed;
+      feed.step(STEP_SECONDS, leastFed(sheets, paper.first, total), total);
+      furthest = Math.max(furthest, feed.fed - before);
+      paper.step(feed.fed, rollRadius(feed.fed, total));
+      for (let i = COLUMNS * 3; i < at.length - COLUMNS * 3; i += 3) {
+        const bend = Math.hypot(...[0, 1, 2].map((axis) => at[i + axis - COLUMNS * 3]! + at[i + axis + COLUMNS * 3]! - 2 * at[i + axis]!));
+        sharpest = Math.max(sharpest, bend / spacing ** 2);
+      }
+    }
+    expect(feed.fed).toBeCloseTo(presentedAt(sheets[2]!, total), 1);
+    expect(furthest).toBeLessThan(0.05);
+    // Wound on this small a roll it is about 4. Crumpled it is over 40.
+    expect(sharpest).toBeLessThan(12);
+  });
+
+  it('rips from the edge the pull stretches', () => {
+    expect(ripsFromLeft(0.5, 0, 0, 1)).toBe(true);
+    expect(ripsFromLeft(-0.5, 0, 0, 1)).toBe(false);
+    expect(ripsFromLeft(0, 0.8, -0.3, 1)).toBe(true);
+    expect(ripsFromLeft(0, 0.8, 0.3, 1)).toBe(false);
+  });
+
   it('tears the last sheet off the tube, and starts again whole', () => {
     const paper = new Paper(sheets, () => {});
     run(paper, total, 0.3);
@@ -56,25 +104,25 @@ describe('the roll', () => {
     expect(paper.sheets[0]!.at).toHaveLength(paper.sheets[0]!.rows * COLUMNS * 3);
   });
 
-  it('carries a torn sheet across the hanging one without passing through it', () => {
+  // Hand paths that swing the sheet round beside the hanging one and back, barely in front of it.
+  it.each([[5, 7, 4], [8, 6, 1], [6.5, 9, 1]])('carries a torn sheet across the hanging one without passing through it (%d, %d, %d)', (acrossPace, upPace, column) => {
     const paper = new Paper(sheets, () => {});
     let fed = presentedAt(sheets[0]!, total);
-    run(paper, fed, 0.5);
+    run(paper, fed, 0.3);
     const radius = rollRadius(fed, total);
     const held = paper.sheets[0]!;
-    paper.grab = { sheet: 0, row: Math.floor(held.rows / 2), column: 4, x: 0, y: -0.5, z: radius + 0.06 };
+    paper.grab = { sheet: 0, row: Math.floor(held.rows / 2), column, x: 0, y: -0.5, z: radius + 0.06 };
     paper.tear(0, true);
-    run(paper, fed, 0.2);
-    fed = presentedAt(sheets[1]!, total);
+    run(paper, fed, 0.3);
     const surface = (index: number): Surface => {
       const { at, rows, layout } = paper.sheets[index]!;
-      return { id: index, at, columns: COLUMNS, pinned: rows, facing: rows, offset: layout.offset, spacing: layout.height / (rows - 1) };
+      return { at, columns: COLUMNS, pinned: rows, facing: rows, offset: layout.offset, spacing: layout.height / (rows - 1) };
     };
     let met = 0;
     let deepest = 0;
-    for (let t = 0; t < 4; t += STEP_SECONDS) {
-      // Up, down and side to side over the hanging sheet, with the hand barely in front of it.
-      Object.assign(paper.grab, { x: Math.sin(t * 5) * 0.9, y: -0.6 + Math.sin(t * 7) * 0.5 });
+    for (let t = 0; t < 2.5; t += STEP_SECONDS) {
+      fed = Math.min(presentedAt(sheets[1]!, total), fed + 4 * STEP_SECONDS);
+      Object.assign(paper.grab, { x: Math.sin(t * acrossPace) * 0.9, y: -0.6 + Math.sin(t * upPace) * 0.5 });
       paper.step(fed, rollRadius(fed, total));
       if (t < 0.5) continue;
       eachOverlap(surface(0), surface(1), 1, (z, hit) => {
@@ -109,6 +157,43 @@ describe('the roll', () => {
     };
     expect(strainAfter(0.8)).toBeLessThan(0.15);
     expect(strainAfter(4)).toBeGreaterThan(0.4);
+  });
+});
+
+describe('a sheet on its way to the stack', () => {
+  const columns = 5, rows = 7;
+  /** A sheet turned on its side and rolled up a little, where a hand let it go. */
+  const inHand = (): Float32Array => Float32Array.from({ length: rows * columns * 3 }, (_, i) => {
+    const point = Math.floor(i / 3), across = (point % columns) / (columns - 1) - 0.5, up = Math.floor(point / columns) / (rows - 1) - 0.5;
+    return [1 - up, 0.5 + across, 0.6 + up * up * 0.5][i % 3]!;
+  });
+  const rest = { middle: new Vector3(-1.4, -0.9, -0.6), right: new Vector3(0.3, 0.02, 0), up: new Vector3(-0.015, 0.225, 0) };
+
+  it('leaves from where it was and lies flat in its place', () => {
+    const journey = new Journey(new Vector3(0, -2, 0), 0, 0);
+    const at = inHand();
+    journey.carry(at, columns, rest, 0);
+    at.forEach((value, i) => expect(value).toBeCloseTo(inHand()[i]!, 4));
+    const landed = inHand();
+    journey.carry(landed, columns, rest, 5000);
+    expect(journey.part).toBe(1);
+    const topRight = new Vector3().fromArray(landed, landed.length - 3);
+    expect(topRight.distanceTo(rest.middle.clone().addScaledVector(rest.right, 0.5).addScaledVector(rest.up, 0.5))).toBeLessThan(1e-3);
+  });
+
+  it('goes toward the stack all the way, with no turning back', () => {
+    const journey = new Journey(new Vector3(0, 0, 0), 0, 0);
+    let last = Infinity;
+    for (let now = 0; now <= 800; now += 16) {
+      const at = inHand();
+      journey.carry(at, columns, rest, now);
+      const middle = new Vector3();
+      for (let i = 0; i < at.length; i += 3) middle.add(new Vector3().fromArray(at, i));
+      const left = Math.hypot(middle.x / (rows * columns) - rest.middle.x, middle.y / (rows * columns) - rest.middle.y);
+      expect(left).toBeLessThanOrEqual(last + 1e-6);
+      last = left;
+    }
+    expect(last).toBeLessThan(1e-3);
   });
 });
 

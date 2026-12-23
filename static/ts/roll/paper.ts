@@ -1,4 +1,4 @@
-import { Contacts, unfold, type Surface } from './contact';
+import { separate, unfold, type Surface } from './contact';
 import type { SheetLayout } from './layout';
 
 export const COLUMNS = 9;
@@ -6,7 +6,8 @@ const ROW_SPACING = 0.05;
 export const STEP_SECONDS = 1 / 120;
 const ITERATIONS = 14;
 const ITERATIONS_PER_CONTACT = 5;
-const GRAVITY = 13;
+/** A sheet is about a hand wide, for which this is slow: at its real pace paper is gone before it is seen to fall. */
+const GRAVITY = 40;
 /** Air holds a sheet back face on and lets it slip by edge on, which is what makes loose paper swing as it falls. */
 const DRAG_FACE_ON = 0.05;
 const DRAG_EDGE_ON = 0.004;
@@ -17,8 +18,18 @@ export const SPIRAL = 0.003;
 const WOUND_OUT_OF_SIGHT = 3.8;
 /** Deep enough to be inside the roll, which is blank. */
 const BURIED = 0.03;
-const RIP_COLUMNS_PER_SECOND = 85;
+/** A rip runs on by itself this fast, and faster the harder the hand pulls. */
+const RIP_COLUMNS_PER_SECOND = 40;
+const RIP_COLUMNS_PER_PULL = 500;
+const RIP_FASTEST = 130;
+/** Paper springs back from a bend: hardest from a sharp one, over a row or two, and less from a long sweep. Spans, and how hard. */
+const BEND_ALONG = [[1, 0.32], [3, 0.1]] as const;
+const BEND_ACROSS = [[1, 0.35], [2, 0.25], [4, 0.2]] as const;
+/** What it keeps of the roll's curl, as a curvature. */
+const CURL = 0.7;
 const GRAB_REACH = 0.16;
+/** Paper in the hand does not swing round behind what hangs, which it would have to come back through. It is brought forward this fast. */
+const FORWARD = 0.05;
 
 export interface Sheet {
   index: number;
@@ -28,7 +39,8 @@ export interface Sheet {
   at: Float32Array;
   before: Float32Array;
   live: boolean;
-  state: 'attached' | 'loose' | 'gone';
+  /** `leaving` is let go: it flutters by itself, and is drawn on its way to the stack. */
+  state: 'attached' | 'loose' | 'leaving' | 'gone';
   /** Which tear took it: sheets torn together are one strip. 0 is the roll's own. */
   strip: number;
 }
@@ -61,7 +73,6 @@ export class Paper {
   floor = -3;
   private rip: Rip | null = null;
   private tears = 0;
-  private readonly contacts = new Contacts();
 
   constructor(layouts: SheetLayout[], private readonly onTorn: (sheets: number[]) => void) {
     this.sheets = layouts.map((layout, index) => {
@@ -80,13 +91,31 @@ export class Paper {
     if (!this.rip && this.sheets[sheet]?.state === 'attached') this.rip = { sheet, fromLeft, columns: 0 };
   }
 
+  /** Lets a torn sheet go. False if it is already out of sight. */
+  letGo(sheet: number): boolean {
+    const { state, live } = this.sheets[sheet]!;
+    if (state !== 'loose' || !live) return false;
+    this.sheets[sheet]!.state = 'leaving';
+    return true;
+  }
+
+  remove(sheet: number): void {
+    Object.assign(this.sheets[sheet]!, { state: 'gone', live: false });
+  }
+
+  /** How fast a sheet's middle is moving, by the second. */
+  speedOf({ at, before }: Sheet): [number, number, number] {
+    const sum: [number, number, number] = [0, 0, 0];
+    for (let i = 0; i < at.length; i += 1) sum[i % 3]! += at[i]! - before[i]!;
+    return sum.map((moved) => moved / (at.length / 3) / STEP_SECONDS) as [number, number, number];
+  }
+
   reset(): void {
     this.sheets.forEach((sheet) => {
       sheet.state = 'attached';
       sheet.live = false;
       sheet.strip = 0;
     });
-    this.contacts.clear();
     this.first = 0;
     this.grab = null;
     this.rip = null;
@@ -99,14 +128,15 @@ export class Paper {
     const surfaces = live.map((sheet) => this.surface(sheet, fed, radius));
     const meetings = this.meetings(live, surfaces);
     const strips = [...new Set(live.map(({ strip }) => strip))].map((strip) => surfaces.filter((_, i) => live[i]!.strip === strip));
-    meetings.forEach(([over, under]) => this.contacts.meet(over, under));
-    const part = (): void => meetings.forEach(([over, under]) => this.contacts.separate(over, under));
+    const part = (): void => meetings.forEach(([over, under]) => separate(over, under));
     for (let i = 0; i < ITERATIONS; i += 1) {
-      live.forEach((sheet) => {
-        this.join(sheet, fed);
-        this.hold(sheet, this.pinnedFrom(sheet, fed));
-      });
       this.pull(fed);
+      live.forEach((sheet) => {
+        const pinned = this.pinnedFrom(sheet, fed);
+        this.stiffen(sheet, pinned);
+        this.join(sheet, fed);
+        this.hold(sheet, pinned);
+      });
       if (i % ITERATIONS_PER_CONTACT === ITERATIONS_PER_CONTACT - 1) part();
     }
     strips.forEach(unfold);
@@ -120,7 +150,6 @@ export class Paper {
     const spacing = height / (sheet.rows - 1);
     const overTheTop = Math.ceil((fed + radius * (Math.PI / 2) - offset) / spacing);
     return {
-      id: sheet.index,
       at: sheet.at,
       columns: COLUMNS,
       pinned: this.pinnedFrom(sheet, fed),
@@ -133,7 +162,7 @@ export class Paper {
   /** Every two sheets of different strips, the later torn first: it was pulled off toward the viewer. */
   private meetings(live: Sheet[], surfaces: Surface[]): [Surface, Surface][] {
     return live.flatMap((over, i) => live.flatMap((under, j): [Surface, Surface][] => (
-      over.strip > under.strip ? [[surfaces[i]!, surfaces[j]!]] : []
+      over.strip > under.strip && over.state !== 'leaving' && under.state !== 'leaving' ? [[surfaces[i]!, surfaces[j]!]] : []
     )));
   }
 
@@ -146,7 +175,7 @@ export class Paper {
 
   private wake(fed: number, radius: number): void {
     this.sheets.forEach((sheet) => {
-      if (sheet.state === 'gone') return;
+      if (sheet.state === 'gone' || sheet.state === 'leaving') return;
       if (sheet.state === 'loose') {
         let top = -Infinity;
         for (let i = 1; i < sheet.at.length; i += 3) top = Math.max(top, sheet.at[i]!);
@@ -224,7 +253,40 @@ export class Paper {
     }
   }
 
-  /** Keeps a sheet the size and stiffness of paper. Works down from the roll, which settles a hanging strip fastest. */
+  /** Keeps a sheet's stiffness: it bends, but springs back to the curl the roll gave it. */
+  private stiffen(sheet: Sheet, pinned: number): void {
+    const { at, rows } = sheet;
+    const high = sheet.layout.height / (rows - 1);
+    for (let row = Math.min(rows, pinned) - 1; row >= 0; row -= 1) {
+      const from = row * COLUMNS;
+      for (const [span, stiffness] of BEND_ACROSS) {
+        for (let column = span; column < COLUMNS - span; column += span) {
+          straighten(at, from + column - span, from + column, from + column + span, 1, 1, stiffness, 0, 0, 0);
+        }
+      }
+    }
+    for (let row = Math.min(rows - 2, pinned); row > 0; row -= 1) {
+      const from = row * COLUMNS;
+      for (const [span, stiffness] of BEND_ALONG) {
+        if (row < span || row + span >= rows || row - span >= pinned) continue;
+        const middle = from + (COLUMNS - 1) / 2;
+        const left = from * 3, right = (from + COLUMNS - 1) * 3, up = (middle + COLUMNS * span) * 3, down = (middle - COLUMNS * span) * 3;
+        const ax = at[right]! - at[left]!, ay = at[right + 1]! - at[left + 1]!, az = at[right + 2]! - at[left + 2]!;
+        const bx = at[up]! - at[down]!, by = at[up + 1]! - at[down + 1]!, bz = at[up + 2]! - at[down + 2]!;
+        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        const bow = (CURL * (span * high) ** 2) / 2 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        for (let column = 0; column < COLUMNS; column += 1) {
+          const i = from + column;
+          straighten(
+            at, i - COLUMNS * span, i, i + COLUMNS * span, row < pinned ? 1 : 0, row + span < pinned ? 1 : 0,
+            stiffness, nx * bow, ny * bow, nz * bow
+          );
+        }
+      }
+    }
+  }
+
+  /** Keeps a sheet its size. Works down from the roll, which settles a hanging strip fastest. */
   private hold(sheet: Sheet, pinned: number): void {
     const { at, rows } = sheet;
     const high = sheet.layout.height / (rows - 1);
@@ -235,22 +297,15 @@ export class Paper {
       const from = row * COLUMNS;
       if (free) {
         for (let column = 0; column < COLUMNS - 1; column += 1) link(at, from + column, from + column + 1, wide, 0.5, 0.5);
-        // Paper bends along the roll and hardly across it.
-        link(at, from, from + COLUMNS - 1, 1, 0.4, 0.4);
-        link(at, from, from + (COLUMNS - 1) / 2, 0.5, 0.4, 0.4);
-        link(at, from + (COLUMNS - 1) / 2, from + COLUMNS - 1, 0.5, 0.4, 0.4);
       }
       if (row === 0) break;
-      const below = row - 1;
-      if (below >= pinned) continue;
+      if (row - 1 >= pinned) continue;
       const upper = free ? 0.5 : 0;
       const lower = free ? 0.5 : 1;
       for (let column = 0; column < COLUMNS; column += 1) {
         link(at, from + column, from + column - COLUMNS, high, upper, lower);
         if (column > 0) link(at, from + column, from + column - COLUMNS - 1, across, upper, lower);
         if (column < COLUMNS - 1) link(at, from + column, from + column - COLUMNS + 1, across, upper, lower);
-        if (free && row >= 4) link(at, from + column, from + column - COLUMNS * 4, high * 4, 0.12, 0.12);
-        else if (free && row >= 2) link(at, from + column, from + column - COLUMNS * 2, high * 2, 0.12, 0.12);
       }
     }
   }
@@ -325,6 +380,7 @@ export class Paper {
             at[i + 2] = radius + dz * scale;
           }
         }
+        if (sheet.state === 'loose' && at[i + 2]! < radius) at[i + 2] = Math.min(radius, at[i + 2]! + FORWARD);
         const y = at[i + 1]!, z = at[i + 2]!;
         const out = Math.hypot(y, z);
         if (out < radius && Math.abs(at[i]!) < 0.55 && out > 1e-4) {
@@ -335,10 +391,19 @@ export class Paper {
     }
   }
 
+  /** How far the hand is ahead of the paper it holds. */
+  private tug(): number {
+    const { grab } = this;
+    if (!grab) return 0;
+    const { at } = this.sheets[grab.sheet]!;
+    const held = (grab.row * COLUMNS + grab.column) * 3;
+    return Math.hypot(grab.x - at[held]!, grab.y - at[held + 1]!, grab.z - at[held + 2]!);
+  }
+
   private advanceRip(): void {
     const { rip } = this;
     if (!rip) return;
-    rip.columns += RIP_COLUMNS_PER_SECOND * STEP_SECONDS;
+    rip.columns += Math.min(RIP_FASTEST, RIP_COLUMNS_PER_SECOND + this.tug() * RIP_COLUMNS_PER_PULL) * STEP_SECONDS;
     if (rip.columns < COLUMNS) return;
     const torn: number[] = [];
     this.tears += 1;
@@ -367,4 +432,28 @@ function link(at: Float32Array, a: number, b: number, rest: number, shareA: numb
   at[j] = at[j]! - dx * error * shareB;
   at[j + 1] = at[j + 1]! - dy * error * shareB;
   at[j + 2] = at[j + 2]! - dz * error * shareB;
+}
+
+/**
+ * Brings the middle of three points in a row to a little off the line between the other two.
+ * The first always gives way; the others where `middle` and `far` are 1.
+ */
+function straighten(
+  at: Float32Array, a: number, b: number, c: number, middle: number, far: number,
+  stiffness: number, offX: number, offY: number, offZ: number
+): void {
+  const i = a * 3, j = b * 3, k = c * 3;
+  const share = stiffness / (middle + 0.25 + far * 0.25);
+  const dx = ((at[i]! + at[k]!) / 2 + offX - at[j]!) * share;
+  const dy = ((at[i + 1]! + at[k + 1]!) / 2 + offY - at[j + 1]!) * share;
+  const dz = ((at[i + 2]! + at[k + 2]!) / 2 + offZ - at[j + 2]!) * share;
+  at[i] = at[i]! - dx / 2;
+  at[i + 1] = at[i + 1]! - dy / 2;
+  at[i + 2] = at[i + 2]! - dz / 2;
+  at[j] = at[j]! + dx * middle;
+  at[j + 1] = at[j + 1]! + dy * middle;
+  at[j + 2] = at[j + 2]! + dz * middle;
+  at[k] = at[k]! - (dx / 2) * far;
+  at[k + 1] = at[k + 1]! - (dy / 2) * far;
+  at[k + 2] = at[k + 2]! - (dz / 2) * far;
 }

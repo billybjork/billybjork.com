@@ -4,13 +4,15 @@ import {
 } from 'three';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { DRAWN_COLUMNS, drape, drawnRows, sheetGeometry, smooth } from './drape';
-import { Feed, tears } from './feed';
+import { Feed, ripsFromLeft, tears } from './feed';
 import { holder, roomLight, tube } from './fixture';
+import { Journey } from './journey';
 import { CORE_RADIUS, layoutSheets, leastFed, presentedAt, rollRadius, type Picture, type SheetLayout } from './layout';
 import { Surfaces, type PaperMaterial } from './materials';
 import { COLUMNS, Paper, STEP_SECONDS, type Sheet } from './paper';
-import type { Point } from './caption';
+import type { Point, Quad } from './caption';
 import { PAPER, Print, type Line, type Project } from './print';
+import type { Arrival } from './stack';
 import { END_REACH, layersTexture, occlusionTexture, PLASTER_TILE } from './textures';
 
 const FIELD_OF_VIEW = 26;
@@ -32,6 +34,8 @@ const PAGE = '#1c1b19';
 /** The roll is hung with its first pictures on it, or without them if they take longer than this. */
 const PICTURES_MS = 2500;
 const OUTLINE_STEPS = 6;
+/** The stack lies against the wall. */
+const STACK = WALL + 0.03;
 
 interface Drawn {
   mesh: Mesh<BufferGeometry, PaperMaterial>;
@@ -52,6 +56,8 @@ interface Hand {
   touch: boolean;
   moved: boolean;
   torn: boolean;
+  /** What came away in it. */
+  strip: number[];
 }
 
 interface Flight {
@@ -82,8 +88,9 @@ export type Follow = (sheet: FlyingSheet) => void;
 
 export interface SceneEvents {
   onOpen(index: number): void;
-  onTorn(indexes: number[]): void;
-  /** The last sheet has gone, or the roll is back. */
+  /** A torn sheet has left the hand for the stack. */
+  onLetGo(index: number): Arrival;
+  /** The last sheet has been let go, or the roll is back. */
   onEmpty(empty: boolean): void;
   /** The pointer went down on a sheet, which it may be about to open. */
   onPressed(index: number): void;
@@ -123,6 +130,7 @@ export class RollScene {
   /** The sheet the last press ended on without pulling it. */
   private pressed: number | null = null;
   private flight: Flight | null = null;
+  private readonly journeys = new Map<number, { journey: Journey; arrival: Arrival }>();
   private openSheet: number | null = null;
   private paused = true;
   private reducedMotion = false;
@@ -243,6 +251,9 @@ export class RollScene {
   }
 
   reset(): void {
+    this.landAll();
+    if (this.hand) this.hand.strip = [];
+    this.drawn.forEach(({ mesh }) => this.roll.add(mesh));
     this.paper.reset();
     this.events.onEmpty(false);
     this.unrollFirst();
@@ -299,6 +310,7 @@ export class RollScene {
 
   /** The project covers everything, so there is nothing to draw. */
   pause(): void {
+    this.landAll();
     this.paused = true;
   }
 
@@ -337,16 +349,79 @@ export class RollScene {
   }
 
   private torn(indexes: number[]): void {
-    this.events.onTorn(indexes);
+    const { hand } = this;
+    if (hand && indexes.includes(hand.sheet)) Object.assign(hand, { torn: true, strip: indexes });
+    else this.letGo(indexes);
     const next = this.layouts[this.paper.first];
     if (next) {
       // The jerk spins the roll on to the next sheet.
-      this.feed.easeTo(Math.max(this.feed.fed, presentedAt(next, this.total)), 30);
+      this.feed.easeTo(Math.max(this.feed.fed, presentedAt(next, this.total)), 34, 0.72);
       this.restlessUntil = performance.now() + 700;
     } else {
       this.feed.coast();
-      this.events.onEmpty(true);
     }
+  }
+
+  /** Torn sheets are in the hand, on their way, or on the stack, and never in two of those. */
+  private letGo(indexes: number[]): void {
+    const now = performance.now();
+    const seen = indexes.filter((index) => this.paper.letGo(index));
+    indexes.forEach((index) => {
+      const arrival = this.events.onLetGo(index);
+      if (this.paused || this.reducedMotion || !seen.includes(index)) {
+        this.paper.remove(index);
+        arrival.land();
+        return;
+      }
+      const speed = new Vector3(...this.paper.speedOf(this.paper.sheets[index]!)).applyQuaternion(this.roll.quaternion);
+      this.journeys.set(index, { journey: new Journey(speed, seen.indexOf(index), now), arrival });
+      // From here it is placed in the world, not on the roll.
+      this.scene.add(this.draw(index).mesh);
+    });
+    if (this.paper.first >= this.layouts.length) this.events.onEmpty(true);
+  }
+
+  private land(index: number): void {
+    this.journeys.get(index)?.arrival.land();
+    this.journeys.delete(index);
+    this.paper.remove(index);
+    const drawn = this.drawn.get(index);
+    if (drawn) drawn.mesh.visible = false;
+  }
+
+  /** Whatever is on its way to the stack is there. */
+  landAll(): void {
+    [...this.journeys.keys()].forEach((index) => this.land(index));
+  }
+
+  private advanceJourneys(now: number): void {
+    this.journeys.forEach(({ journey, arrival }, index) => {
+      const { geometry } = this.draw(index).mesh;
+      const at = geometry.getAttribute('position').array as Float32Array;
+      this.toWorld(at);
+      const [a, b, c, d] = arrival.place.map(({ x, y }) => this.atDepth(x, y, STACK)) as [Vector3, Vector3, Vector3, Vector3];
+      const right = b.clone().add(c).sub(a).sub(d).divideScalar(2);
+      const up = a.clone().add(b).sub(c).sub(d).divideScalar(2);
+      journey.carry(at, DRAWN_COLUMNS, { middle: a.add(b).add(c).add(d).divideScalar(4), right, up }, now);
+      smooth(geometry);
+      const top = at.length / 3 - DRAWN_COLUMNS;
+      const corners = [top, top + DRAWN_COLUMNS - 1, DRAWN_COLUMNS - 1, 0]
+        .map((i) => this.toWindow(new Vector3().fromArray(at, i * 3))) as Quad;
+      arrival.follow(corners, journey.part);
+      if (journey.part === 1) this.land(index);
+    });
+  }
+
+  /** The place at this depth that is seen at a window pixel. */
+  private atDepth(x: number, y: number, z: number): Vector3 {
+    const { position } = this.camera;
+    const ray = this.toDevice(x, y, new Vector3()).unproject(this.camera).sub(position);
+    return ray.multiplyScalar((z - position.z) / ray.z).add(position);
+  }
+
+  private toWorld(at: Float32Array): void {
+    const point = new Vector3();
+    for (let i = 0; i < at.length; i += 3) this.roll.localToWorld(point.fromArray(at, i)).toArray(at, i);
   }
 
   private listen(): void {
@@ -397,6 +472,7 @@ export class RollScene {
       touch: event.pointerType !== 'mouse',
       moved: false,
       torn: false,
+      strip: [],
     };
     this.feed.hold(this.feed.fed);
     this.paper.grab = { ...point, ...this.particle(point.sheet, point.row, point.column) };
@@ -436,8 +512,15 @@ export class RollScene {
     const sideways = at.x - hand.worldStart.x;
     if (!tears(hand.touch, sideways, hand.worldStart.y - at.y, this.feed.strain)) return;
     hand.torn = true;
-    this.paper.tear(hand.sheet, sideways < 0);
+    this.paper.tear(hand.sheet, ripsFromLeft(sideways, hand.worldStart.y - at.y, hand.worldStart.x, this.belowPerforation(hand)));
     this.feed.easeTo(this.feed.fed, 80);
+  }
+
+  /** From the perforation a hand would tear down to where it holds the sheet. */
+  private belowPerforation({ sheet }: Hand): number {
+    const { height } = this.layouts[sheet]!;
+    const { row } = this.paper.grab!;
+    return height * (1 - row / (this.paper.sheets[sheet]!.rows - 1));
   }
 
   private isOffRoll(index: number): boolean {
@@ -453,6 +536,7 @@ export class RollScene {
     this.canvas.classList.remove('is-held');
     this.restlessUntil = performance.now() + REST_MS;
     if (!hand.torn) this.feed.coast();
+    if (hand.strip.length > 0) this.letGo(hand.strip);
     this.pressed = !hand.moved && clicks ? hand.sheet : null;
   }
 
@@ -500,6 +584,7 @@ export class RollScene {
     }
     this.placeRoll();
     this.placeSheets(now);
+    this.advanceJourneys(now);
     this.advanceFlight(now);
     this.renderer.render(this.scene, this.camera);
   }
@@ -576,7 +661,7 @@ export class RollScene {
     const idle = [...this.drawn].filter(([index]) => !this.paper.sheets[index]!.live && index !== this.openSheet);
     idle.sort(([, a], [, b]) => a.usedAt - b.usedAt);
     idle.slice(0, this.drawn.size - PRINTS_KEPT).forEach(([index, { mesh, print }]) => {
-      this.roll.remove(mesh);
+      mesh.removeFromParent();
       mesh.geometry.dispose();
       mesh.material.dispose();
       print.dispose();
@@ -692,11 +777,7 @@ export class RollScene {
     const { geometry } = this.draw(index).mesh;
     drape(geometry, at, layout);
     const world = (geometry.getAttribute('position').array as Float32Array).slice();
-    const point = new Vector3();
-    for (let i = 0; i < world.length; i += 3) {
-      point.fromArray(world, i);
-      this.roll.localToWorld(point).toArray(world, i);
-    }
+    this.toWorld(world);
     return world;
   }
 

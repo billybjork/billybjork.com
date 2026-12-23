@@ -16,25 +16,37 @@ export function tears(touch: boolean, across: number, down: number, strain: numb
   return sideways || strain >= TEAR_STRAIN;
 }
 
+/**
+ * Which edge a rip starts from: the one the pull stretches. Pulled to the right the sheet turns about its
+ * right corner, so the left lets go first, and pulled straight down the side that is held does.
+ */
+export function ripsFromLeft(across: number, down: number, heldAcross: number, heldBelow: number): boolean {
+  return across * heldBelow - Math.max(0, down) * heldAcross > 0;
+}
+
 /** How much paper is off the roll, and the spinning mass that decides how fast more can come. */
 export class Feed {
   fed = 0;
   speed = 0;
   target: number | null = null;
   private stiffness = 60;
+  /** At 1 it stops dead on its target. Below that it rocks past and back. */
+  private damping = 1;
   private topSpeed = MAX_STEP_SPEED;
 
   /** Follows a hand closely. */
   hold(target: number): void {
     this.target = target;
     this.stiffness = 420;
+    this.damping = 1;
     this.topSpeed = MAX_STEP_SPEED;
   }
 
   /** Eases to a place. */
-  easeTo(target: number, stiffness = 60): void {
+  easeTo(target: number, stiffness = 60, damping = 1): void {
     this.target = target;
     this.stiffness = stiffness;
+    this.damping = damping;
     // The far end of the roll is no longer a wait than the next few sheets.
     this.topSpeed = Math.max(MAX_STEP_SPEED, Math.abs(target - this.fed) * 2.5);
   }
@@ -54,12 +66,14 @@ export class Feed {
       this.speed *= Math.exp(-COAST_FRICTION * dt);
     } else {
       const target = Math.min(most, Math.max(least, this.target));
-      this.speed += (this.stiffness * (target - this.fed) - 2 * Math.sqrt(this.stiffness) * this.speed) * dt;
+      this.speed += (this.stiffness * (target - this.fed) - 2 * this.damping * Math.sqrt(this.stiffness) * this.speed) * dt;
     }
     this.speed = Math.max(-this.topSpeed, Math.min(fastest, this.speed));
+    // A tear leaves less hanging out than the least there should be. The roll spins on to that, it does not jump.
+    const lowest = Math.min(least, this.fed);
     this.fed += this.speed * dt;
-    if (this.fed < least || this.fed > most) {
-      this.fed = Math.min(most, Math.max(least, this.fed));
+    if (this.fed < lowest || this.fed > most) {
+      this.fed = Math.min(most, Math.max(lowest, this.fed));
       this.speed = 0;
     }
   }

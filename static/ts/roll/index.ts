@@ -8,6 +8,7 @@ import { FlyingCaption, quadOf, textRect, underPicture, type Edge, type Point, t
 import { Detail } from './detail';
 import type { Project } from './print';
 import { RollScene, type FlyingSheet } from './scene';
+import { Stack } from './stack';
 import { Tray } from './tray';
 
 /** The words follow the sheet in, and are there when it lands. */
@@ -41,8 +42,7 @@ function start(page: HTMLElement): void {
   const links = [...page.querySelectorAll<HTMLAnchorElement>('.roll-index a')];
   const projects = readProjects(links);
   const pile = find<HTMLButtonElement>('.roll-pile');
-  const pileSheets = find('.roll-pile-sheets');
-  const torn: number[] = [];
+  const stack = new Stack(page, pile, ticket);
   let open: number | null = null;
   let busy = false;
   /** The open project was picked from the torn sheets, and goes back there. */
@@ -55,10 +55,7 @@ function start(page: HTMLElement): void {
     onEmpty: (empty) => {
       find('.roll-empty').hidden = !empty;
     },
-    onTorn: (indexes) => {
-      torn.push(...indexes);
-      showPile();
-    },
+    onLetGo: (index) => stack.receive(index),
   });
   scene.extendAbove(rise());
   const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
@@ -132,16 +129,11 @@ function start(page: HTMLElement): void {
     };
   }
 
-  function showPile(): void {
-    pile.hidden = torn.length === 0;
-    pileSheets.replaceChildren(...torn.slice(-4).map(ticket));
-    pile.setAttribute('aria-label', torn.length === 1 ? 'See the sheet you tore off' : `See the ${torn.length} sheets you tore off`);
-  }
-
   /** The torn sheets go back up to the roll, and it hangs whole again. */
   async function rewind(): Promise<void> {
     if (busy) return;
     busy = true;
+    scene.landAll();
     if (!pile.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const box = pile.getBoundingClientRect();
       const x = window.innerWidth / 2 - (box.left + box.width / 2);
@@ -151,8 +143,7 @@ function start(page: HTMLElement): void {
         { duration: REWIND_MS, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' }
       ).finished;
     }
-    torn.length = 0;
-    showPile();
+    stack.clear();
     scene.reset();
     busy = false;
     followUrl();
@@ -202,7 +193,7 @@ function start(page: HTMLElement): void {
     const caption = flyCaption(rect);
     const flight = scene.fly(index, rect, false, caption.follow, still);
     if (fromTray) {
-      const landing = tray.land(torn, index, rect, still);
+      const landing = tray.land(stack.torn, index, rect, still);
       detail.clear();
       await landing;
       document.body.classList.remove('is-reading');
@@ -238,7 +229,10 @@ function start(page: HTMLElement): void {
     });
   });
 
-  pile.addEventListener('click', () => tray.spread(torn));
+  pile.addEventListener('click', () => {
+    scene.landAll();
+    tray.spread(stack.torn);
+  });
   find('.roll-rewind').addEventListener('click', () => void rewind());
 
   window.addEventListener('popstate', followUrl);
