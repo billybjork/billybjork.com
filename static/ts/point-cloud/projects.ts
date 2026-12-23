@@ -1,8 +1,12 @@
 import { isEditingActive } from '../core/edit-state';
 import { projectSlugFromPath } from '../core/project-path';
+import { focusQuietly } from '../core/quiet-focus';
 import type { HomepageRuntimeApi } from '../core/runtime-registry';
-import { cleanupProjectDetail, hydrateProjectDetail, prepareHeroVideo } from '../project/detail-runtime';
+import {
+  adoptVideo, cleanupProjectDetail, hydrateProjectDetail, playWithSound, prepareHeroVideo, videoAllowedSound,
+} from '../project/detail-runtime';
 import { scrollToHashTarget } from '../project/hash-scroll';
+import { settle, swipeToClose } from '../project/swipe-close';
 import type { Card } from './card';
 import { DetailLoader } from './detail-loader';
 import { ContainerFlight } from './flight';
@@ -19,6 +23,8 @@ const GATHER_MS = 430;
 const VIDEO_IN_AFTER_MS = 265;
 const VIDEO_IN_MS = 220;
 const VIDEO_OUT_MS = 190;
+/** Longer than a swiped sheet takes to spring back. */
+const SWIPE_SETTLE_MS = 350;
 /** Reading down a long project leaves its player far above the screen. The flight home starts no further off than this. */
 const FARTHEST_START_VIEWPORTS = 0.5;
 
@@ -83,6 +89,20 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       document.addEventListener(type, (event) => this.onIntent(event), { capture: true, passive: true, signal });
     });
     window.addEventListener('popstate', (event) => void this.onPopState(event), { signal });
+    swipeToClose({
+      area: document,
+      scroller: () => document.documentElement,
+      sheet: (target) => {
+        const card = this.running || isEditingActive() ? null : this.active;
+        // The lightbox is over the project, and has its own ways to close.
+        return card && !target.closest('.image-lightbox') ? card.item : null;
+      },
+      onMove: () => this.link.trackLayout(SWIPE_SETTLE_MS),
+      onClose: () => {
+        const card = this.active;
+        if (card) this.run(() => this.close(card, { history: 'push', instant: false }));
+      },
+    }, signal);
 
     const initial = this.cardInUrl();
     if (initial) {
@@ -406,6 +426,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     if (from) {
       this.unpin = pinOnScreen([card.main, card.toolbar, ...document.querySelectorAll<HTMLElement>('body > footer')]);
     }
+    settle(card.item);
     card.toolbar.setAttribute('inert', '');
     card.item.classList.add('pc-closing');
     card.item.classList.remove('pc-content-visible', 'pc-hero-expanded');
@@ -446,11 +467,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     const heroContainer = fragment.querySelector('.video-container');
     const content = fragment.querySelector('.project-content');
     let video = fragment.querySelector<HTMLVideoElement>('.video-container video');
-    if (video && this.clickedVideo) {
-      for (const { name, value } of video.attributes) this.clickedVideo.setAttribute(name, value);
-      video.replaceWith(this.clickedVideo);
-      video = this.clickedVideo;
-    }
+    if (video) video = adoptVideo(video, this.clickedVideo);
     this.clickedVideo = null;
     // They would darken the video as it comes in, and cost a few frames to build: see `showControlsOnReach`.
     if (video) video.controls = false;
@@ -567,35 +584,9 @@ function showControlsOnReach(video: HTMLVideoElement, signal: AbortSignal): void
   document.addEventListener('keydown', show, options);
 }
 
-/** Moves focus for the keyboard and screen readers, without a ring for someone who did not ask where it went. */
-function focusQuietly(element: HTMLElement): void {
-  element.classList.add('pc-quiet-focus');
-  element.addEventListener('blur', () => element.classList.remove('pc-quiet-focus'), { once: true });
-  element.focus({ preventScroll: true });
-}
-
 function fade(element: HTMLElement, from: number, to: number, durationMs: number): Promise<unknown> {
   const animation = element.animate([{ opacity: from }, { opacity: to }], { duration: durationMs, easing: 'ease-in-out', fill: 'forwards' });
   return animation.finished.catch(() => {});
-}
-
-/** Safari plays sound only from an element that was loaded during a click, and the project's HTML arrives after it. */
-function videoAllowedSound(): HTMLVideoElement {
-  const video = document.createElement('video');
-  video.load();
-  return video;
-}
-
-/** Plays with sound, or without it where the browser refuses, as it may on arrival by URL. */
-async function playWithSound(video: HTMLVideoElement): Promise<void> {
-  video.muted = false;
-  try {
-    await video.play();
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
-    video.muted = true;
-    await video.play();
-  }
 }
 
 /** Resolves with a frame on screen: the first a playing video paints, or the still one if it may not play. */

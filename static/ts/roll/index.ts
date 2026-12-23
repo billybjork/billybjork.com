@@ -1,6 +1,9 @@
 import '../project/styles.css';
 import './styles.css';
+import { rise } from '../core/rise';
+import { videoAllowedSound } from '../project/detail-runtime';
 import { initProjectInteractions } from '../project/interactions';
+import { swipeToClose } from '../project/swipe-close';
 import { Detail } from './detail';
 import type { Project } from './print';
 import { RollScene } from './scene';
@@ -56,6 +59,7 @@ function start(page: HTMLElement): void {
       showPile();
     },
   });
+  scene.extendAbove(rise());
   const tray = new Tray({
     dialog: find<HTMLDialogElement>('.roll-tray'),
     pile,
@@ -63,6 +67,13 @@ function start(page: HTMLElement): void {
     onPick: (index) => void openProject(index, true),
   });
   const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
+
+  swipeToClose({
+    area: find('.roll-detail'),
+    scroller: () => find('.roll-detail'),
+    sheet: () => (busy ? null : detail.pullable),
+    onClose: () => void closeProject(true),
+  });
 
   function ticket(index: number): HTMLElement {
     const project = projects[index]!;
@@ -114,7 +125,7 @@ function start(page: HTMLElement): void {
     document.title = `Billy Bjork | ${project.name}`;
     document.body.classList.add('is-reading');
     indexList.inert = true;
-    const target = detail.prepare(project);
+    const target = detail.prepare(project, push && project.hlsUrl ? videoAllowedSound() : null);
     fromTray = tray.open;
     if (fromTray) {
       await tray.lift(index, target);

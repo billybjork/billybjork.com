@@ -32,6 +32,13 @@ body.pc-moving > footer {
     opacity: 0;
 }
 
+/* On a phone an open project is all there is, and one that fits does not scroll. */
+@media (max-width: 768px) {
+    body.pc-detail-mode > footer:not(.pc-pinned) {
+        display: none;
+    }
+}
+
 /* Held where it was on screen while the page around it changes. */
 .pc-pinned {
     position: fixed !important;
@@ -162,6 +169,11 @@ body.pc-detail-mode.pc-header-collapsed main {
     opacity: 1;
 }
 
+.pc-project.is-pulled .pc-project-main {
+    opacity: calc(1 - var(--pulled));
+    transition: none;
+}
+
 .pc-project.pc-closing .pc-project-main {
     opacity: 0;
     transition: opacity 0.12s ease;
@@ -189,8 +201,8 @@ body.editing .pc-project-header {
 }
 
 /* Focus that script moved here, which nobody needs pointed out: see `focusQuietly`. */
-.pc-card-link.pc-quiet-focus:focus-visible,
-.pc-stage-toolbar button.pc-quiet-focus:focus-visible {
+.pc-card-link.quiet-focus:focus-visible,
+.pc-stage-toolbar button.quiet-focus:focus-visible {
     outline: none;
 }
 

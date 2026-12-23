@@ -48,7 +48,9 @@ body {
     position: relative;
     display: flex;
     flex-direction: column;
+    /* What a phone shows with its bars out: `100vh` is more, and leaves room to scroll on a page that fits. */
     min-height: 100vh;
+    min-height: 100svh;
 }
 
 html {

@@ -247,3 +247,30 @@ export async function prepareHeroVideo(video: HTMLVideoElement, signal: AbortSig
     return false;
   }
 }
+
+/** Safari plays sound only from an element that was loaded during a click, and the project's HTML arrives after it. */
+export function videoAllowedSound(): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.load();
+  return video;
+}
+
+/** Plays with sound, or without it where the browser refuses, as it may on arrival by URL. */
+export async function playWithSound(video: HTMLVideoElement): Promise<void> {
+  video.muted = false;
+  try {
+    await video.play();
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+    video.muted = true;
+    await video.play();
+  }
+}
+
+/** Puts `clicked`, made in the click by `videoAllowedSound`, in the place of the project's own player. */
+export function adoptVideo(video: HTMLVideoElement, clicked: HTMLVideoElement | null): HTMLVideoElement {
+  if (!clicked) return video;
+  for (const { name, value } of video.attributes) clicked.setAttribute(name, value);
+  video.replaceWith(clicked);
+  return clicked;
+}

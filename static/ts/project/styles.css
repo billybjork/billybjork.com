@@ -296,6 +296,10 @@
     width: 100%;
     min-height: 100px;
     max-width: none;
+    /* Its author may have given it a width, on a wider screen than this one. */
+    @media (max-width: 768px) {
+        max-width: 100%;
+    }
     border: none;
     display: block;
 }

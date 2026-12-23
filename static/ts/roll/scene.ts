@@ -95,6 +95,8 @@ export class RollScene {
   /** Worn by the one sheet in flight. Made ahead, so the first flight does not wait for its shader. */
   private flying: PaperMaterial | null = null;
   private hand: Hand | null = null;
+  /** The sheet the last press ended on without pulling it. */
+  private pressed: number | null = null;
   private flight: Flight | null = null;
   private openSheet: number | null = null;
   private paused = false;
@@ -105,6 +107,9 @@ export class RollScene {
   private owed = 0;
   private lastFrame = 0;
   private pixelsPerSheet = 400;
+  /** How far the canvas starts above the window's top, in pixels, and how tall it is in all. */
+  private above = 0;
+  private tallest = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -168,6 +173,12 @@ export class RollScene {
     this.unrollFirst();
     this.prepareFlight();
     requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** The canvas now starts this far above the window: see `rise`. The view through the window stays the same. */
+  extendAbove(pixels: number): void {
+    this.above = pixels;
+    this.resize();
   }
 
   /** The sheet hanging in full under the roll, or the nearest to it. */
@@ -301,10 +312,15 @@ export class RollScene {
   private listen(): void {
     const { canvas } = this;
     window.addEventListener('resize', () => this.resize());
+    // Safari settles how tall a page is after it has started, and says nothing to the window.
+    new ResizeObserver(() => {
+      if (canvas.clientHeight > 0 && canvas.clientHeight !== this.tallest) this.resize();
+    }).observe(canvas);
     canvas.addEventListener('pointerdown', (event) => this.onDown(event));
     canvas.addEventListener('pointermove', (event) => this.onMove(event));
     canvas.addEventListener('pointerup', (event) => this.onUp(event, true));
     canvas.addEventListener('pointercancel', (event) => this.onUp(event, false));
+    canvas.addEventListener('click', () => this.onClick());
     canvas.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
   }
 
@@ -397,7 +413,14 @@ export class RollScene {
     this.canvas.classList.remove('is-held');
     this.restlessUntil = performance.now() + REST_MS;
     if (!hand.torn) this.feed.coast();
-    if (!hand.moved && clicks) this.events.onOpen(hand.sheet);
+    this.pressed = !hand.moved && clicks ? hand.sheet : null;
+  }
+
+  /** Follows a press that stayed put. Safari allows a video sound from a click, and from no other event of the press. */
+  private onClick(): void {
+    const { pressed } = this;
+    this.pressed = null;
+    if (pressed !== null) this.events.onOpen(pressed);
   }
 
   private step(): void {
@@ -613,7 +636,7 @@ export class RollScene {
   }
 
   private toDevice(x: number, y: number, into: Vector3): Vector3 {
-    return into.set((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, 0.5);
+    return into.set((x / window.innerWidth) * 2 - 1, 1 - ((y + this.above) / this.tallest) * 2, 0.5);
   }
 
   /** The pointer on the plane hanging paper lies in, or `lift` in front of it, in the roll's own space. */
@@ -635,7 +658,7 @@ export class RollScene {
         // The back of the roll projects onto its front.
         if (sheet.at[i + 1]! > 0 && sheet.at[i + 2]! < 0) continue;
         this.roll.localToWorld(point.fromArray(sheet.at, i)).project(this.camera);
-        const away = Math.hypot(((point.x + 1) / 2) * window.innerWidth - x, ((1 - point.y) / 2) * window.innerHeight - y);
+        const away = Math.hypot(((point.x + 1) / 2) * window.innerWidth - x, ((1 - point.y) / 2) * this.tallest - this.above - y);
         if (away < nearest) {
           nearest = away;
           const particle = i / 3;
@@ -655,11 +678,13 @@ export class RollScene {
   private resize(): void {
     const width = window.innerWidth;
     const height = window.innerHeight;
-    this.renderer.setSize(width, height, false);
+    // On an iPhone the canvas runs on behind Safari's bars.
+    this.tallest = Math.max(height, this.canvas.clientHeight);
+    this.renderer.setSize(width, this.tallest, false);
     this.pixelsPerSheet = Math.min(width * 0.74, height * 0.5, 620);
     const tall = height / this.pixelsPerSheet;
     const distance = tall / 2 / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
-    this.camera.aspect = width / height;
+    this.camera.setViewOffset(width, height, 0, -this.above, width, this.tallest);
     // Level with a point above the middle, the camera sees over the top of the roll.
     this.camera.position.set(0, tall * 0.1, distance);
     this.camera.lookAt(0, 0, 0);
@@ -671,7 +696,7 @@ export class RollScene {
     this.paper.floor = -(tall / 2 + centre) - 0.7;
 
     this.wall.position.z = WALL;
-    const span = Math.max(tall, width / this.pixelsPerSheet) * 1.7;
+    const span = Math.max(this.tallest, width) / this.pixelsPerSheet * 1.7;
     this.wall.scale.set(span, span, 1);
     this.wall.position.y = centre - 0.5;
     this.wall.material.normalMap!.repeat.setScalar(span / PLASTER_TILE);

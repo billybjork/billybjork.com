@@ -1,3 +1,4 @@
+import { focusQuietly, hushFocus } from '../core/quiet-focus';
 import { watchReducedMotion } from '../core/reduced-motion';
 
 const SPREAD_MS = 560;
@@ -71,7 +72,7 @@ export class Tray {
 
   /** The project has the picture now. */
   leave(): void {
-    this.parts.dialog.close();
+    this.shut();
   }
 
   /** The way back from `lift`, starting from what the project last showed. */
@@ -100,7 +101,7 @@ export class Tray {
       return button;
     }));
     dialog.showModal();
-    this.close.focus({ preventScroll: true });
+    focusQuietly(this.close);
     pile.classList.add('is-dealt');
     dialog.classList.add('is-spread');
   }
@@ -156,8 +157,17 @@ export class Tray {
         { opacity: 1, offset: 0.85 },
         { ...onPile, opacity: buried ? 0 : 1 },
       ], { duration: GATHER_MS, delay: ways[last - place]!.delay / 2, easing: EASING, fill: 'both' }).finished;
-    })).then(() => dialog.close(), () => undefined);
+    })).then(() => this.shut(), () => undefined);
     return this.gathering;
+  }
+
+  /** The pile is back in the frame the dialog goes: the dialog's own event comes a frame late. */
+  private shut(): void {
+    const { dialog, pile } = this.parts;
+    pile.classList.remove('is-dealt');
+    // The browser hands focus back to it.
+    hushFocus(pile);
+    dialog.close();
   }
 
   private settle(): void {

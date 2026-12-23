@@ -1,4 +1,8 @@
-import { prepareHeroVideo, cleanupProjectDetail, hydrateProjectDetail } from '../project/detail-runtime';
+import { focusQuietly } from '../core/quiet-focus';
+import {
+  adoptVideo, cleanupProjectDetail, hydrateProjectDetail, playWithSound, prepareHeroVideo,
+} from '../project/detail-runtime';
+import { settle } from '../project/swipe-close';
 import { DetailLoader } from '../point-cloud/detail-loader';
 import type { Project } from './print';
 
@@ -11,20 +15,35 @@ export class Detail {
   private readonly hero: HTMLElement;
   private readonly body: HTMLElement;
   private readonly closeButton: HTMLButtonElement;
+  private readonly sheet: HTMLElement;
   private life = new AbortController();
+  private landed: Promise<void> = Promise.resolve();
+  private onLanded = (): void => {};
 
   constructor(private readonly root: HTMLElement, onClose: () => void) {
+    this.sheet = root.querySelector('.roll-detail-sheet')!;
     this.hero = root.querySelector('.roll-hero')!;
     this.body = root.querySelector('.roll-detail-body')!;
     this.closeButton = root.querySelector('.roll-close')!;
     this.closeButton.addEventListener('click', onClose);
   }
 
-  /** Lays the project out, unseen, and says where its picture goes. */
-  prepare(project: Project): DOMRect {
+  /** What a finger may pull down, once it is there to read. */
+  get pullable(): HTMLElement | null {
+    return this.root.classList.contains('is-landed') ? this.sheet : null;
+  }
+
+  /**
+   * Lays the project out, unseen, and says where its picture goes. `clicked` is
+   * a player that may have sound, if a click opened this.
+   */
+  prepare(project: Project, clicked: HTMLVideoElement | null): DOMRect {
     this.life.abort();
     this.life = new AbortController();
     const { signal } = this.life;
+    this.landed = new Promise((resolve) => {
+      this.onLanded = resolve;
+    });
     this.root.hidden = false;
     this.root.setAttribute('aria-label', project.name);
     this.root.scrollTop = 0;
@@ -34,7 +53,7 @@ export class Detail {
     this.root.querySelector('.roll-detail-title')!.textContent = project.name;
     this.root.querySelector('.roll-detail-date')!.textContent = project.date;
     this.body.replaceChildren();
-    void this.fill(project, signal);
+    void this.fill(project, clicked, signal);
     return this.hero.getBoundingClientRect();
   }
 
@@ -56,10 +75,8 @@ export class Detail {
       this.life.signal.addEventListener('abort', () => window.clearTimeout(timer));
     }
     this.root.classList.add('is-landed');
-    // For the keyboard and screen readers, without a ring for someone who did not ask where focus went.
-    this.closeButton.classList.add('is-quiet');
-    this.closeButton.addEventListener('blur', () => this.closeButton.classList.remove('is-quiet'), { once: true });
-    this.closeButton.focus({ preventScroll: true });
+    this.onLanded();
+    focusQuietly(this.closeButton);
   }
 
   /** Where the picture is and what it shows, for the sheet that takes it back. */
@@ -85,13 +102,14 @@ export class Detail {
   clear(): void {
     this.life.abort();
     this.root.classList.remove('is-landed', 'is-read');
+    settle(this.sheet);
     cleanupProjectDetail(this.root);
     this.hero.replaceChildren();
     this.body.replaceChildren();
     this.root.hidden = true;
   }
 
-  private async fill(project: Project, signal: AbortSignal): Promise<void> {
+  private async fill(project: Project, clicked: HTMLVideoElement | null, signal: AbortSignal): Promise<void> {
     const fragment = document.createElement('div');
     try {
       fragment.innerHTML = await this.loader.load(project.slug);
@@ -106,15 +124,20 @@ export class Detail {
     const content = fragment.querySelector('.project-content');
     if (content) this.body.replaceChildren(content);
     if (player) this.hero.append(player);
+    const own = player?.querySelector('video');
+    const video = own && adoptVideo(own, clicked);
     hydrateProjectDetail(this.root);
 
-    const video = player?.querySelector('video');
     if (!video) return;
+    // Silent, and still, until it is on screen.
     video.muted = true;
-    if (!(await prepareHeroVideo(video, signal)) || signal.aborted) return;
-    await video.play().catch(() => {
+    if (!(await prepareHeroVideo(video, signal))) return;
+    await this.landed;
+    if (signal.aborted) return;
+    await playWithSound(video).catch(() => {
       // The player's own button is there for a browser that refuses autoplay.
     });
+    if (signal.aborted) return;
     player!.classList.add('is-ready');
   }
 }

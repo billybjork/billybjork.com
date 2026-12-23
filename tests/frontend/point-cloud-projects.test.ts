@@ -280,16 +280,16 @@ describe('point-cloud projects', () => {
     expect(closeButton.closest('[inert]')).toBeNull();
     expect(item('two').querySelector('.pc-stage-toolbar[inert]')).not.toBeNull();
     expect(document.activeElement).toBe(closeButton);
-    expect(closeButton.classList).toContain('pc-quiet-focus');
+    expect(closeButton.classList).toContain('quiet-focus');
 
     pressEscape();
     await settle();
     const link = item('one').querySelector<HTMLElement>('.pc-card-link')!;
     expect(closeButton.closest('[inert]')).not.toBeNull();
     expect(document.activeElement).toBe(link);
-    expect(link.classList).toContain('pc-quiet-focus');
+    expect(link.classList).toContain('quiet-focus');
     link.blur();
-    expect(link.classList).not.toContain('pc-quiet-focus');
+    expect(link.classList).not.toContain('quiet-focus');
   });
 
   it('changes the layout in one step with the click, and closes to the same place in the list', async () => {

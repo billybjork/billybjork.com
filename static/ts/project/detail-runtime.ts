@@ -4,7 +4,7 @@ import { initializeLightboxMedia } from './lightbox';
 import type { Alignment } from '../core/alignment';
 import { createSandboxedIframe } from '../core/html-sandbox';
 
-export { prepareHeroVideo } from './hero-player';
+export { adoptVideo, playWithSound, prepareHeroVideo, videoAllowedSound } from './hero-player';
 
 function decodeHtmlBlock(encoded: string): string {
   const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));

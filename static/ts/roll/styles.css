@@ -1,7 +1,22 @@
-body:has(.roll-page:not(.is-plain)) {
+/* On an iPhone the page starts `--rise` above the window and runs `--bleed` past its bottom, behind Safari's bars: see `rise`. */
+:root {
+    --rise: 0px;
+    --bleed: 0px;
+    --drawn-height: calc(100svh + var(--rise) + var(--bleed));
+}
+
+:root.is-risen { --bleed: 120px; }
+
+html:has(.roll-page:not(.is-plain)) {
     overflow: hidden;
-    height: 100svh;
     overscroll-behavior: none;
+}
+
+body:has(.roll-page:not(.is-plain)) {
+    overflow: visible;
+    height: calc(100svh + var(--rise));
+    min-height: 0;
+    padding-top: var(--rise);
 }
 
 body:has(.roll-page) #main-header {
@@ -28,11 +43,12 @@ body:has(.roll-page:not(.is-plain)) > footer {
 }
 
 .roll-canvas {
-    position: fixed;
-    inset: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
     z-index: 1;
-    width: 100vw;
-    height: 100svh;
+    width: 100%;
+    height: var(--drawn-height);
     display: block;
     touch-action: none;
     user-select: none;
@@ -105,7 +121,8 @@ body:has(.roll-page:not(.is-plain)) > footer {
     line-height: 1.25;
     text-align: left;
     rotate: var(--lean);
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 5px 14px rgba(0, 0, 0, 0.4);
+    /* In ems, so a sheet's shadow is the same on the pile as on its way there. */
+    box-shadow: 0 0.08em 0.08em rgba(0, 0, 0, 0.4), 0 0.4em 1.1em rgba(0, 0, 0, 0.4);
 }
 
 .roll-ticket img {
@@ -128,7 +145,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
 }
 
 /* Its sheets are out on the tray. */
-.roll-pile.is-dealt { visibility: hidden; }
+.roll-pile.is-dealt .roll-pile-sheets { visibility: hidden; }
 
 .roll-pile[hidden],
 .roll-empty[hidden],
@@ -136,8 +153,8 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 .roll-pile-sheets {
     display: grid;
-    width: 104px;
-    font-size: 7px;
+    width: 156px;
+    font-size: 10.5px;
 }
 
 .roll-pile-sheets .roll-ticket {
@@ -155,15 +172,18 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 @media (max-width: 768px) {
     .roll-pile { left: 1rem; bottom: 1rem; }
-    .roll-pile-sheets { width: 72px; font-size: 5px; }
+    .roll-pile-sheets { width: 108px; font-size: 7.5px; }
 }
 
 .roll-tray {
-    width: 100vw;
-    height: 100svh;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    height: var(--drawn-height);
     max-width: none;
     max-height: none;
-    padding: 4.5rem clamp(1rem, 5vw, 5rem) 3rem;
+    margin: 0;
+    padding: calc(4.5rem + var(--rise)) clamp(1rem, 5vw, 5rem) calc(3rem + var(--bleed));
     border: 0;
     color: var(--primary-color);
     background: rgba(10, 10, 10, 0);
@@ -228,13 +248,6 @@ body:has(.roll-page:not(.is-plain)) > footer {
     object-fit: cover;
 }
 
-.roll-close { position: static; }
-
-.roll-tray-actions .roll-rewind {
-    width: 2.75rem;
-    height: 2.75rem;
-}
-
 .roll-close {
     position: fixed;
     z-index: 3;
@@ -251,18 +264,27 @@ body:has(.roll-page:not(.is-plain)) > footer {
     cursor: pointer;
 }
 
-.roll-page .roll-close.is-quiet:focus-visible { outline: none; }
-
 .roll-close:hover { color: var(--highlight-color); }
 
 /* The open project */
 
+.roll-detail-sheet {
+    padding-top: 4.5rem;
+    @media (max-width: 768px) {
+        padding-top: 3.75rem;
+    }
+}
+
 .roll-detail {
-    position: fixed;
-    inset: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
     z-index: 4;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    width: 100%;
+    height: var(--drawn-height);
+    padding: var(--rise) 0 var(--bleed);
+    overflow: hidden auto;
+    overscroll-behavior: none;
 }
 
 /* Until its sheet lands, the page is clear and the sheet shows through where the picture goes. */
@@ -283,6 +305,12 @@ body:has(.roll-page:not(.is-plain)) > footer {
 }
 
 .roll-detail-main { translate: 0 14px; }
+.roll-detail .is-pulled .roll-detail-main {
+    opacity: calc(1 - var(--pulled));
+    transition: none;
+}
+
+.roll-detail:not(.is-read) .is-pulled .roll-detail-main { opacity: 0; transition: opacity 0.14s ease; }
 .roll-detail-body > * { animation: roll-appear 0.25s ease backwards; }
 
 /* What is around the roll steps aside for a project, and comes back once the sheet is most of the way home. */
@@ -300,7 +328,7 @@ body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
     --aspect: 1.7778;
     width: min(100% - 2rem, 72svh * var(--aspect), 1200px);
     aspect-ratio: var(--aspect);
-    margin: 4.5rem auto 0;
+    margin: 0 auto;
     background: center / cover no-repeat;
     display: grid;
 }
@@ -336,6 +364,9 @@ body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
     max-width: 800px;
     margin: 0 auto;
     padding: 1.5rem 1rem 4rem;
+    @media (max-width: 768px) {
+        padding: 1.25rem 1rem 1rem;
+    }
 }
 
 .roll-detail-main header {
@@ -354,6 +385,9 @@ body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
     outline: 2px solid var(--highlight-color);
     outline-offset: 4px;
 }
+
+/* Focus that script moved here, which nobody needs pointed out: see `focusQuietly`. */
+.roll-page .quiet-focus:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
     .roll-pile-sheets .roll-ticket:last-child { animation: none; }
