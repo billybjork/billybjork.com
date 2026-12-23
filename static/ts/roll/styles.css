@@ -95,13 +95,17 @@ body:has(.roll-page:not(.is-plain)) > footer {
     flex-direction: column;
     gap: 0.35em;
     padding: 0.5em 0.5em 0.45em;
-    background: #f4f1ea;
-    color: #1b1a18;
+    /* The roll's dimples, each lit from the upper left. */
+    background:
+        radial-gradient(circle at 60% 62%, rgba(255, 255, 255, 0.9) 6%, transparent 15%) 0 0 / 0.62em 0.62em,
+        radial-gradient(circle at 50% 50%, rgba(120, 108, 86, 0.3) 6%, transparent 17%) 0 0 / 0.62em 0.62em,
+        linear-gradient(100deg, #f3f0e9, #e6e1d6);
+    color: #2b2926;
     font-weight: 600;
     line-height: 1.25;
     text-align: left;
     rotate: var(--lean);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 5px 14px rgba(0, 0, 0, 0.4);
 }
 
 .roll-ticket img {

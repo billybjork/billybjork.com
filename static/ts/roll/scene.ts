@@ -1,16 +1,20 @@
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DirectionalLight, DoubleSide,
-  Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
-  Raycaster, RingGeometry, Scene, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer,
+  BufferAttribute, CylinderGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap,
+  PerspectiveCamera, PlaneGeometry, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry,
 } from 'three';
 import { watchReducedMotion } from '../core/reduced-motion';
+import { DRAWN_COLUMNS, drape, drawnRows, sheetGeometry, smooth } from './drape';
 import { Feed } from './feed';
+import { holder, roomLight, tube } from './fixture';
 import { CORE_RADIUS, layoutSheets, leastFed, presentedAt, rollRadius, type SheetLayout } from './layout';
-import { COLUMNS, Paper, STEP_SECONDS } from './paper';
+import { Surfaces, type PaperMaterial } from './materials';
+import { COLUMNS, Paper, STEP_SECONDS, type Sheet } from './paper';
 import { PAPER, Print, type Project } from './print';
+import { END_REACH, layersTexture, occlusionTexture, PLASTER_TILE } from './textures';
 
 const FIELD_OF_VIEW = 26;
 const TURN = -0.4;
+const WALL = -0.62;
 /** From the canvas top to the roll, clear of the page header. */
 const HEADER_PIXELS = 84;
 const MAX_STEPS_PER_FRAME = 5;
@@ -30,7 +34,7 @@ const FLY_MS = 760;
 const PRINTS_KEPT = 12;
 
 interface Drawn {
-  mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
+  mesh: Mesh<BufferGeometry, PaperMaterial>;
   print: Print;
   usedAt: number;
 }
@@ -51,7 +55,7 @@ interface Hand {
 }
 
 interface Flight {
-  mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
+  mesh: Mesh<BufferGeometry, PaperMaterial>;
   from: Float32Array;
   to: Float32Array;
   startedAt: number;
@@ -71,6 +75,8 @@ export interface SceneEvents {
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 /** The margins are trimmed away while the sheet is on its way, so what lands is only the picture. */
 const trimmed = (out: number): number => ease(clamp01((out - 0.3) / 0.5));
+/** Where a point on the roll's end is on its texture. */
+const onEnd = (at: number): number => 0.5 + at / END_REACH / 2;
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 export class RollScene {
@@ -84,15 +90,16 @@ export class RollScene {
   private readonly roll = new Group();
   private readonly spinner = new Group();
   private readonly body: Mesh;
-  private readonly end: Mesh<RingGeometry, MeshLambertMaterial>;
-  private readonly wall: Mesh<PlaneGeometry, MeshLambertMaterial>;
+  private readonly end: Mesh<RingGeometry, MeshStandardMaterial>;
+  private readonly wall: Mesh<PlaneGeometry, MeshStandardMaterial>;
+  private readonly occlusion: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly veil: Mesh<PlaneGeometry, MeshBasicMaterial>;
-  private readonly light = new DirectionalLight(0xffffff, Math.PI * 0.62);
+  private readonly light = new DirectionalLight('#fffaf4', Math.PI * 0.74);
   private readonly drawn = new Map<number, Drawn>();
   private readonly raycaster = new Raycaster();
-  private readonly emboss = embossTexture();
+  private readonly surfaces: Surfaces;
   /** Worn by the one sheet in flight. Made ahead, so the first flight does not wait for its shader. */
-  private flying: MeshLambertMaterial | null = null;
+  private flying: PaperMaterial | null = null;
   private hand: Hand | null = null;
   private flight: Flight | null = null;
   private openSheet: number | null = null;
@@ -120,28 +127,31 @@ export class RollScene {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
-    const board = new MeshLambertMaterial({ color: '#c39a6b', side: DoubleSide });
-    const core = new Mesh(new CylinderGeometry(CORE_RADIUS, CORE_RADIUS, 1.012, 64, 1, true), board);
-    const wound = new MeshLambertMaterial({ color: PAPER });
-    this.body = new Mesh(new CylinderGeometry(1, 1, 0.998, 96, 1, true), wound);
+    this.surfaces = new Surfaces(this.renderer.capabilities.getMaxAnisotropy());
+    this.scene.environment = roomLight(this.renderer);
+    this.scene.environmentIntensity = 0.62;
+
+    this.body = new Mesh(new CylinderGeometry(1, 1, 1, 96, 1, true), this.surfaces.wound(PAPER));
+    this.body.rotation.z = Math.PI / 2;
+    this.body.castShadow = true;
+    this.body.receiveShadow = true;
     this.end = new Mesh(
       new RingGeometry(CORE_RADIUS, 1, 96, 1),
-      new MeshLambertMaterial({ map: layersTexture() })
+      new MeshStandardMaterial({ map: layersTexture(), roughness: 1 })
     );
     this.end.rotation.y = Math.PI / 2;
     this.end.position.x = 0.499;
-    [core, this.body].forEach((mesh) => {
-      mesh.rotation.z = Math.PI / 2;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    });
     this.end.receiveShadow = true;
-    this.spinner.add(core, this.body, this.end);
-    this.roll.add(this.spinner, holder());
+    this.spinner.add(tube(), this.body, this.end);
+    this.roll.add(this.spinner, holder(TURN, WALL));
     this.roll.rotation.y = TURN;
 
-    this.wall = new Mesh(new PlaneGeometry(1, 1), new MeshLambertMaterial({ map: wallTexture() }));
+    this.wall = new Mesh(new PlaneGeometry(1, 1), this.surfaces.wall());
     this.wall.receiveShadow = true;
+    this.occlusion = new Mesh(
+      new PlaneGeometry(1, 1),
+      new MeshBasicMaterial({ map: occlusionTexture(), transparent: true, depthWrite: false })
+    );
     this.veil = new Mesh(
       new PlaneGeometry(1, 1),
       new MeshBasicMaterial({ color: '#0a0a0a', transparent: true, opacity: 0, depthTest: false, depthWrite: false })
@@ -151,10 +161,10 @@ export class RollScene {
 
     this.light.castShadow = true;
     this.light.shadow.mapSize.set(2048, 2048);
-    this.light.shadow.radius = 5;
+    this.light.shadow.radius = 7;
     this.light.shadow.bias = -0.0006;
     this.light.shadow.normalBias = 0.012;
-    this.scene.add(this.roll, this.wall, this.veil, this.light, this.light.target, new AmbientLight(0xffffff, Math.PI * 0.46));
+    this.scene.add(this.roll, this.wall, this.occlusion, this.veil, this.light, this.light.target);
 
     watchReducedMotion((reduced) => {
       this.reducedMotion = reduced;
@@ -218,21 +228,24 @@ export class RollScene {
       return Promise.resolve(false);
     }
     this.endFlight();
-    const { print } = this.draw(index);
+    const { print, mesh: hanging } = this.draw(index);
     if (carried) print.carry(carried, performance.now() / 1000);
     const { picture, height } = sheet.layout;
     const material = this.flying!;
     material.map = print.texture;
     material.userData.bare.value = trimmed(opening ? 0 : 1);
+    material.userData.span.value.copy(hanging.material.userData.span.value);
+    material.userData.torn.value.copy(hanging.material.userData.torn.value);
     material.userData.picture.value.set(
       picture.x, 1 - (picture.y + picture.height) / height, picture.x + picture.width, 1 - picture.y / height
     );
-    const mesh = new Mesh(sheetGeometry(sheet.rows), material);
+    const mesh = new Mesh(sheetGeometry(sheet.rows, sheet.layout), material);
+    mesh.castShadow = true;
     mesh.renderOrder = 6;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
     const from = this.worldPositions(index);
-    const to = this.flatOver(sheet.rows, sheet.layout, target);
+    const to = this.flatOver(drawnRows(sheet.rows), sheet.layout, target);
     this.veil.visible = true;
     return new Promise((done) => {
       this.flight = { mesh, from, to, startedAt: performance.now(), opening, done };
@@ -247,9 +260,17 @@ export class RollScene {
   private prepareFlight(): void {
     if (this.layouts.length === 0) return;
     const { print } = this.draw(0);
-    this.flying = paperMaterial(print.texture, this.emboss);
-    Object.assign(this.flying, { transparent: true, depthTest: false });
-    this.renderer.compile(new Mesh(sheetGeometry(2), this.flying), this.camera, this.scene);
+    this.flying = this.surfaces.paper(print.texture, this.layouts[0]!, true);
+    // The graphics driver only finishes a shader when something is drawn with it, if only an unseen speck.
+    const speck = new Mesh(sheetGeometry(2, this.layouts[0]!), this.flying);
+    speck.castShadow = true;
+    speck.frustumCulled = false;
+    this.scene.add(speck);
+    this.veil.visible = true;
+    this.renderer.render(this.scene, this.camera);
+    this.veil.visible = false;
+    this.scene.remove(speck);
+    speck.geometry.dispose();
   }
 
   /** Out of sight behind the page, so that closing it finds the sheet hanging. */
@@ -428,10 +449,11 @@ export class RollScene {
   private placeRoll(): void {
     const { radius } = this;
     const empty = this.paper.first >= this.layouts.length;
-    const inside = Math.max(CORE_RADIUS + 0.002, radius - 0.022);
+    const inside = Math.max(CORE_RADIUS + 0.002, radius - 0.014);
     this.body.visible = !empty;
     this.end.visible = !empty;
     this.body.scale.set(inside, 1, inside);
+    this.occlusion.scale.set(1.9, 0.42 + radius * 3, 1);
     const ring = this.end.geometry.getAttribute('position') as BufferAttribute;
     const uv = this.end.geometry.getAttribute('uv') as BufferAttribute;
     const outer = Math.max(CORE_RADIUS + 0.003, radius - 0.002);
@@ -439,8 +461,8 @@ export class RollScene {
     for (let i = 0; i < segments; i += 1) {
       const angle = (i / (segments - 1)) * Math.PI * 2;
       ring.setXY(segments + i, Math.cos(angle) * outer, Math.sin(angle) * outer);
-      uv.setXY(i, 0.5 + Math.cos(angle) * CORE_RADIUS, 0.5 + Math.sin(angle) * CORE_RADIUS);
-      uv.setXY(segments + i, 0.5 + Math.cos(angle) * outer, 0.5 + Math.sin(angle) * outer);
+      uv.setXY(i, onEnd(Math.cos(angle) * CORE_RADIUS), onEnd(Math.sin(angle) * CORE_RADIUS));
+      uv.setXY(segments + i, onEnd(Math.cos(angle) * outer), onEnd(Math.sin(angle) * outer));
     }
     ring.needsUpdate = true;
     uv.needsUpdate = true;
@@ -458,14 +480,19 @@ export class RollScene {
       }
       const { mesh, print } = this.draw(sheet.index);
       mesh.visible = sheet.index !== this.openSheet;
-      const position = mesh.geometry.getAttribute('position') as BufferAttribute;
-      (position.array as Float32Array).set(sheet.at);
-      position.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
+      drape(mesh.geometry, sheet.at, sheet.layout);
+      mesh.material.userData.torn.value.fromArray(this.tornEdges(sheet));
       print.settle(now / 1000);
       if (resting && sheet.index === current) print.play(now / 1000);
     });
     this.dropOldPrints();
+  }
+
+  /** 1 for the bottom and the top edge if it has been torn from its neighbour. */
+  private tornEdges({ index, strip }: Sheet): [number, number] {
+    const { sheets } = this.paper;
+    const below = sheets[index - 1], above = sheets[index + 1];
+    return [below?.strip === strip ? 0 : 1, (above ? above.strip === strip : strip === 0) ? 0 : 1];
   }
 
   private draw(index: number): Drawn {
@@ -474,7 +501,7 @@ export class RollScene {
       const { rows, layout } = this.paper.sheets[index]!;
       const number = `${String(index + 1).padStart(2, '0')} / ${this.projects.length}`;
       const print = new Print(this.projects[index]!, layout, number, this.renderer.capabilities.getMaxAnisotropy());
-      const mesh = new Mesh(sheetGeometry(rows), paperMaterial(print.texture, this.emboss));
+      const mesh = new Mesh(sheetGeometry(rows, layout), this.surfaces.paper(print.texture, layout));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -508,14 +535,14 @@ export class RollScene {
     if (!flight.opening && this.openSheet !== null) flight.from.set(this.worldPositions(this.openSheet));
     const position = flight.mesh.geometry.getAttribute('position') as BufferAttribute;
     const at = position.array as Float32Array;
-    const rows = at.length / 3 / COLUMNS;
+    const rows = at.length / 3 / DRAWN_COLUMNS;
     for (let row = 0; row < rows; row += 1) {
       // The free edge leads and the torn edge trails, so it peels rather than slides.
       const lag = (row / (rows - 1)) * 0.12;
       const part = ease(clamp01((out - lag) / 0.88));
       const lift = Math.sin(part * Math.PI) * 0.35;
-      for (let column = 0; column < COLUMNS; column += 1) {
-        const i = (row * COLUMNS + column) * 3;
+      for (let column = 0; column < DRAWN_COLUMNS; column += 1) {
+        const i = (row * DRAWN_COLUMNS + column) * 3;
         for (let axis = 0; axis < 3; axis += 1) {
           at[i + axis] = flight.from[i + axis]! + (flight.to[i + axis]! - flight.from[i + axis]!) * part;
         }
@@ -523,7 +550,7 @@ export class RollScene {
       }
     }
     position.needsUpdate = true;
-    flight.mesh.geometry.computeVertexNormals();
+    smooth(flight.mesh.geometry);
     flight.mesh.material.userData.bare.value = trimmed(out);
 
     // The room is back to full light by the time the sheet is.
@@ -548,6 +575,9 @@ export class RollScene {
     this.flight = null;
     this.landed = null;
     if (wasClosing) {
+      // Hidden earlier this frame, while its double was still in the air.
+      const hanging = this.openSheet === null ? null : this.drawn.get(this.openSheet);
+      if (hanging) hanging.mesh.visible = true;
       this.openSheet = null;
       this.veil.visible = false;
       this.restlessUntil = performance.now() + REST_MS;
@@ -555,7 +585,10 @@ export class RollScene {
   }
 
   private worldPositions(index: number): Float32Array {
-    const world = this.paper.sheets[index]!.at.slice();
+    const { at, layout } = this.paper.sheets[index]!;
+    const { geometry } = this.draw(index).mesh;
+    drape(geometry, at, layout);
+    const world = (geometry.getAttribute('position').array as Float32Array).slice();
     const point = new Vector3();
     for (let i = 0; i < world.length; i += 3) {
       point.fromArray(world, i);
@@ -566,19 +599,19 @@ export class RollScene {
 
   /** A flat sheet facing the camera, with its picture exactly over a rectangle on screen. */
   private flatOver(rows: number, layout: SheetLayout, target: DOMRect): Float32Array {
-    const positions = new Float32Array(rows * COLUMNS * 3);
+    const positions = new Float32Array(rows * DRAWN_COLUMNS * 3);
     const { picture, height } = layout;
     const scale = target.width / picture.width;
     const point = new Vector3();
     const ahead = this.camera.getWorldDirection(new Vector3());
     const distance = this.camera.position.length() * 0.8;
     for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < COLUMNS; column += 1) {
-        const x = target.left + (column / (COLUMNS - 1) - picture.x) * scale;
+      for (let column = 0; column < DRAWN_COLUMNS; column += 1) {
+        const x = target.left + (column / (DRAWN_COLUMNS - 1) - picture.x) * scale;
         const y = target.top + (height * (1 - row / (rows - 1)) - picture.y) * scale;
         this.toDevice(x, y, point).unproject(this.camera).sub(this.camera.position);
         point.multiplyScalar(distance / point.dot(ahead)).add(this.camera.position);
-        point.toArray(positions, (row * COLUMNS + column) * 3);
+        point.toArray(positions, (row * DRAWN_COLUMNS + column) * 3);
       }
     }
     return positions;
@@ -642,134 +675,21 @@ export class RollScene {
     this.roll.position.set(0, centre, 0);
     this.paper.floor = -(tall / 2 + centre) - 0.7;
 
-    this.wall.position.z = -0.62;
+    this.wall.position.z = WALL;
     const span = Math.max(tall, width / this.pixelsPerSheet) * 1.7;
     this.wall.scale.set(span, span, 1);
     this.wall.position.y = centre - 0.5;
+    this.wall.material.normalMap!.repeat.setScalar(span / PLASTER_TILE);
+    this.occlusion.position.set(0, centre - 0.05, WALL + 0.002);
     this.veil.position.copy(this.camera.position).multiplyScalar(0.75);
     this.veil.quaternion.copy(this.camera.quaternion);
     this.veil.scale.set(span * 2, span * 2, 1);
 
-    this.light.position.set(-1.5, centre + 1.9, 4.2);
+    this.light.position.set(-2.1, centre + 2.2, 3.7);
     this.light.target.position.set(0, centre - 0.5, 0);
     const shadow = this.light.shadow.camera;
     Object.assign(shadow, { left: -tall, right: tall, top: tall, bottom: -tall, near: 0.5, far: 14 });
     shadow.updateProjectionMatrix();
     this.scene.updateMatrixWorld(true);
   }
-}
-
-function sheetGeometry(rows: number): BufferGeometry {
-  const geometry = new BufferGeometry();
-  const uv = new Float32Array(rows * COLUMNS * 2);
-  const faces: number[] = [];
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < COLUMNS; column += 1) {
-      const i = row * COLUMNS + column;
-      uv[i * 2] = column / (COLUMNS - 1);
-      uv[i * 2 + 1] = row / (rows - 1);
-      if (row < rows - 1 && column < COLUMNS - 1) faces.push(i, i + 1, i + COLUMNS, i + 1, i + COLUMNS + 1, i + COLUMNS);
-    }
-  }
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(rows * COLUMNS * 3), 3));
-  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
-  geometry.setIndex(faces);
-  return geometry;
-}
-
-/** Printed on one side. `bare` trims the paper down to the picture, for a sheet turning into a page. */
-function paperMaterial(map: CanvasTexture, emboss: CanvasTexture): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ map, bumpMap: emboss, bumpScale: 0.6, side: DoubleSide, alphaTest: 0.5 });
-  material.userData = { bare: { value: 0 }, picture: { value: new Vector4(0, 0, 1, 1) } };
-  material.onBeforeCompile = function onBeforeCompile(this: MeshLambertMaterial, shader) {
-    shader.uniforms.uBare = this.userData.bare;
-    shader.uniforms.uPicture = this.userData.picture;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBare;\nuniform vec4 uPicture;')
-      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
-        if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.86, 0.84, 0.79);
-        if (uBare > 0.0) {
-          vec2 inside = min(vMapUv - uPicture.xy * uBare, mix(vec2(1.0), uPicture.zw, uBare) - vMapUv) / fwidth(vMapUv);
-          diffuseColor.a *= clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0);
-        }`)
-      // Off the wall and in front of the page, a sheet loses the room's light.
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, uBare);\n#include <opaque_fragment>');
-  };
-  return material;
-}
-
-function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext('2d')!);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
-/** The quilting pressed into the paper. */
-function embossTexture(): CanvasTexture {
-  const texture = canvasTexture(1024, 1024, (c) => {
-    c.fillStyle = '#808080';
-    c.fillRect(0, 0, 1024, 1024);
-    c.fillStyle = '#6f6f6f';
-    const pitch = 1024 / 48;
-    for (let row = 0; row < 48; row += 1) {
-      for (let column = 0; column < 48; column += 1) {
-        c.beginPath();
-        c.arc((column + (row % 2 ? 0.75 : 0.25)) * pitch, (row + 0.5) * pitch, 3.2, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-  });
-  texture.colorSpace = '';
-  return texture;
-}
-
-/** The roll's end: hundreds of edges of paper. */
-function layersTexture(): CanvasTexture {
-  return canvasTexture(1024, 1024, (c) => {
-    c.fillStyle = '#e9e5db';
-    c.fillRect(0, 0, 1024, 1024);
-    for (let radius = 130; radius < 400; radius += 3.4) {
-      c.strokeStyle = `rgba(90, 82, 66, ${0.1 + 0.2 * Math.abs(Math.sin(radius * 12.9898))})`;
-      c.lineWidth = 1.1;
-      c.beginPath();
-      c.arc(512 + Math.sin(radius) * 1.2, 512 + Math.cos(radius * 1.7) * 1.2, radius, 0, Math.PI * 2);
-      c.stroke();
-    }
-  });
-}
-
-/** A pool of light that is the page's own background by its edges. */
-function wallTexture(): CanvasTexture {
-  return canvasTexture(1024, 1024, (c) => {
-    const pool = c.createRadialGradient(512, 512, 0, 512, 512, 512);
-    pool.addColorStop(0, '#57534d');
-    pool.addColorStop(0.35, '#35322f');
-    pool.addColorStop(0.75, '#131211');
-    pool.addColorStop(1, '#0a0a0a');
-    c.fillStyle = pool;
-    c.fillRect(0, 0, 1024, 1024);
-  });
-}
-
-function holder(): Group {
-  const group = new Group();
-  const metal = new MeshLambertMaterial({ color: '#8b8883' });
-  const rod = new Mesh(new CylinderGeometry(0.035, 0.035, 1.16, 24), metal);
-  rod.rotation.z = Math.PI / 2;
-  rod.position.x = -0.02;
-  const arm = new Mesh(new CylinderGeometry(0.035, 0.035, 0.75, 24), metal);
-  arm.rotation.x = Math.PI / 2;
-  arm.position.set(-0.6, 0, -0.375);
-  const knob = new Mesh(new CylinderGeometry(0.06, 0.06, 0.03, 32), metal);
-  knob.rotation.z = Math.PI / 2;
-  knob.position.x = 0.56;
-  [rod, arm, knob].forEach((mesh) => {
-    mesh.castShadow = true;
-    group.add(mesh);
-  });
-  return group;
 }

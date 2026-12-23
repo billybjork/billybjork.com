@@ -5,7 +5,7 @@ export const PAPER = '#f4f1ea';
 const INK = '#1b1a18';
 const FAINT = '#8d877b';
 const WIDTH = 1024;
-const TEETH = 22;
+const TEETH = 26;
 const FPS = 10;
 /** A frame carried back from the page gives way to the print over this long. */
 const CARRIED_SECONDS = 0.6;
@@ -182,11 +182,18 @@ export class Print {
     c.fillStyle = '#dcd7cc';
     c.fillRect(picture.x * WIDTH, picture.y * WIDTH, picture.width * WIDTH, picture.height * WIDTH);
     c.globalCompositeOperation = 'destination-out';
-    const pitch = WIDTH / TEETH;
+    // It stops short of the paper's edges.
+    const inset = 0.01 * WIDTH;
+    const pitch = (WIDTH - inset * 2) / TEETH;
     for (let tooth = 0; tooth < TEETH; tooth += 1) {
+      // Every perforation is cut by the same worn blade, so the halves of a slit always meet.
+      const worn = Math.sin(tooth * 12.9898) * 0.5 + 0.5;
+      const long = pitch * (0.27 + worn * 0.07);
+      const wide = pitch * (0.085 + worn * 0.035);
+      const x = inset + (tooth + 0.47 + worn * 0.06) * pitch;
       [0, height].forEach((y) => {
         c.beginPath();
-        c.ellipse((tooth + 0.5) * pitch, y, pitch * 0.27, pitch * 0.18, 0, 0, Math.PI * 2);
+        c.roundRect(x - long, y - wide, long * 2, wide * 2, wide * 0.8);
         c.fill();
       });
     }
