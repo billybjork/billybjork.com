@@ -169,6 +169,26 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             self.assertFalse(plain.has_attr("data-rgbd"))
             self.assertIsNotNone(plain.select_one(".pc-thumbnail-container > .pc-poster"))
 
+    def test_the_first_cloud_is_preloaded_from_the_urls_the_script_asks_for(self) -> None:
+        with managed_test_app() as app:
+            base_url = "https://media.test/images/rgbd/surf/1700000000"
+            (app.projects_dir / "surf.md").write_text(
+                f"---\nname: Surf\nslug: surf\ndate: 2030-01-15\nvideo:\n  rgbd:\n"
+                f"    base_url: {base_url}\n    frames: 30\n    columns: 5\n    sizes: [320x240]\n---\n\nBody\n",
+                encoding="utf-8",
+            )
+
+            def preloads(path: str) -> list[str]:
+                page = BeautifulSoup(app.client.get(path).text, "html.parser")
+                return [link["href"] for link in page.select('link[rel="preload"][as="fetch"][crossorigin]')]
+
+            # `atlasUrl` in sprites.ts builds the same ones; a mismatch would download them twice.
+            self.assertEqual(
+                preloads("/"),
+                [f"{base_url}/{name}_320x240.avif?v=1700000000" for name in ("rgb", "depth")],
+            )
+            self.assertEqual(preloads("/sample-project"), [])
+
     def _add_draft(self, app) -> None:
         (app.projects_dir / "secret-draft.md").write_text(
             "---\nname: Secret Draft\nslug: secret-draft\ndate: 2024-01-15\ndraft: true\n---\n\nUnpublished\n",

@@ -3,6 +3,13 @@
 {% block additional_head %}
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="{{ static_url(request, 'build/point-cloud.css') }}">
+{# The first cloud's atlases, on their way before the script that asks for them. The URLs are `atlasUrl`'s in sprites.ts. #}
+{% if projects and projects[0].rgbd and not opening_slug %}
+{% set first = projects[0].rgbd.to_client() %}
+{% for file in [first.rgb_file, first.depth_file] %}
+<link rel="preload" as="fetch" crossorigin href="{{ first.base_url }}/{{ file }}?v={{ first.atlas_version }}">
+{% endfor %}
+{% endif %}
 {% endblock %}
 
 {% macro poster(project) %}

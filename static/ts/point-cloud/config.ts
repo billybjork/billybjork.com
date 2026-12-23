@@ -2,9 +2,7 @@
 export interface Settings {
   /** Points per texel of the reference frame along each axis; 1 is one point per texel. */
   readonly pointDensity: number;
-  /** In units of POINT_SIZE_UNIT_PX, whatever the card's size. Unused where `pointOverlap` is set. */
-  readonly pointSize: number;
-  /** Above 0, each point is this many times as wide as the gap to the next, so a small card keeps its texture. */
+  /** Each point is this many times as wide as the gap to the next. */
   readonly pointOverlap: number;
   /** Points this close in depth blend instead of hiding each other. Above 0, smooth surfaces show no contours. */
   readonly blendDepth: number;
@@ -29,14 +27,13 @@ export interface Settings {
 
 const DEFAULT_SETTINGS: Settings = {
   pointDensity: 0.4,
-  pointSize: 1.5,
-  pointOverlap: 0,
-  blendDepth: 0,
+  pointOverlap: 1.17,
+  blendDepth: 1,
   maxPixelRatio: 2,
   depthAmount: 60,
-  depthAmountCenter: 5,
+  depthAmountCenter: 28,
   tiltRange: 25,
-  mouseParallax: 8,
+  mouseParallax: 5,
   edgeScatter: 1,
   edgeScatterCenter: 0,
   edgeThreshold: 0.2,
@@ -46,7 +43,7 @@ const DEFAULT_SETTINGS: Settings = {
   ambientWaveStrength: 0.49,
   ambientWaveFrequency: 9.5,
   ambientWaveSpeed: 0.85,
-  ambientWaveDepthInfluence: 0.25,
+  ambientWaveDepthInfluence: 0.18,
   ambientWaveLateral: 0.65,
 };
 
@@ -68,7 +65,7 @@ export function settingsForDevice(): Settings {
   return { ...DEFAULT_SETTINGS, ...(phone ? PHONE_SETTINGS : {}) };
 }
 
-/** The same cloud, holding still: flat, whole, and with nothing that follows scroll, pointer or time. */
+/** The same cloud, holding still: whole, and with nothing that follows scroll, pointer or time. */
 export function withoutMotion(settings: Settings): Settings {
   return {
     ...settings,
@@ -88,10 +85,10 @@ export const COLOR_MODES = ['original', 'depth', 'normal'] as const;
 export const CAMERA_FOV = 50;
 export const CAMERA_Z = 100;
 export const PLANE_HEIGHT = 45;
-/** Canvas pixels across for a `pointSize` of 1, at the plane the clouds sit on. */
-export const POINT_SIZE_UNIT_PX = 3;
+/** The depth, from 0 at the back to 1, that sits on the card. What is nearer comes out of it, and the rest goes in. */
+export const DEPTH_PIVOT = 0.3;
 /** The share of its card a cloud fills, leaving room for depth and scatter. */
-export const CLOUD_FILL_FACTOR = 0.96;
+export const CLOUD_FILL_FACTOR = 0.92;
 /** Points this many times as wide as the gap to the next close up into a picture. */
 export const PICTURE_POINT_OVERLAP = 1.8;
 /** The hero slot's `border-radius`, which the cloud takes on as it becomes the player. */

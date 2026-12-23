@@ -1,7 +1,7 @@
 import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { PointCloud } from './cloud';
 import {
-  CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, PICTURE_POINT_OVERLAP, PLANE_HEIGHT, PLAYER_CORNER_RADIUS_PX, POINT_SIZE_UNIT_PX,
+  CAMERA_FOV, CAMERA_Z, CLOUD_FILL_FACTOR, DEPTH_PIVOT, PICTURE_POINT_OVERLAP, PLANE_HEIGHT, PLAYER_CORNER_RADIUS_PX,
   type Settings,
 } from './config';
 import { clamp, ease, naturalCoherence, viewportPosition, wrapFrame } from './math';
@@ -205,6 +205,7 @@ export class Thumbnail {
       frameIndex: this.frameIndex,
       depthAmount,
       edgeScatter: lerp(settings.edgeScatter, settings.edgeScatterCenter, coherence) * (1 - picture),
+      edgeTrim: coherent * (1 - picture),
       scatterBackBias: this.values.scatterBackBias,
       scatterDepthBoost: this.values.scatterDepthBoost,
       ambientWaveStrength: settings.ambientWaveStrength * lerp(1, 0.45, coherent) * (1 - picture),
@@ -222,11 +223,10 @@ export class Thumbnail {
     this.orient(depthAmount, renderer);
   }
 
-  /** In the units of `pointSize`. */
+  /** In canvas pixels, at the card's plane. */
   private pointSize(width: number, cloud: PointCloud, settings: Settings, renderer: SharedRenderer): number {
-    const spacing = (width * renderer.pixelRatio) / cloud.pointsAcross / POINT_SIZE_UNIT_PX;
-    const loose = settings.pointOverlap > 0 ? spacing * settings.pointOverlap : settings.pointSize;
-    return lerp(loose, spacing * PICTURE_POINT_OVERLAP, this.values.picture);
+    const spacing = (width * renderer.pixelRatio) / cloud.pointsAcross;
+    return spacing * lerp(settings.pointOverlap, PICTURE_POINT_OVERLAP, this.values.picture);
   }
 
   private placeOver(rect: Rect, width: number, height: number, planeWidth: number, renderer: SharedRenderer): void {
@@ -256,7 +256,7 @@ export class Thumbnail {
       Math.sin(tilt) * CAMERA_Z + panY * 0.25,
       Math.cos(tilt) * CAMERA_Z
     );
-    this.lookTarget.set(panX * 0.3, panY * 0.15, depthAmount / 2);
+    this.lookTarget.set(panX * 0.3, panY * 0.15, depthAmount * (0.5 - DEPTH_PIVOT));
     virtualCamera.lookAt(this.lookTarget);
     virtualCamera.updateMatrixWorld(true);
 

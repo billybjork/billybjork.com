@@ -8,11 +8,13 @@ uniform vec2 gradientStep;
 uniform vec2 planeSize;
 uniform float columns;
 uniform float depthAmount;
+uniform float depthPivot;
 uniform float pointSize;
 uniform float blendDepth;
-uniform float sizeAttenuation;
+uniform float cameraDistance;
 uniform float edgeScatter;
 uniform float edgeThreshold;
+uniform float edgeTrim;
 uniform float scatterBackBias;
 uniform float scatterDepthBoost;
 uniform float ambientWaveStrength;
@@ -100,7 +102,7 @@ void main() {
     vec3 pos;
     pos.x = (pixelUV.x - 0.5) * planeSize.x;
     pos.y = (pixelUV.y - 0.5) * planeSize.y;
-    pos.z = depth * depthAmount;
+    pos.z = (depth - depthPivot) * depthAmount;
 
     if (ambientWaveStrength > 0.0) {
         float waveTime = time * ambientWaveSpeed;
@@ -147,7 +149,11 @@ void main() {
     // The nearer half of the depth range, which no cloud at rest comes into.
     if (inFront) gl_Position.z = (gl_Position.z - gl_Position.w) * 0.5;
 
-    gl_PointSize = pointSize * sizeAttenuation / -mvPosition.z;
+    gl_PointSize = pointSize * cameraDistance / -mvPosition.z;
+    // Points on a depth edge belong to neither surface: they go, instead of trailing between the two.
+    gl_PointSize *= 1.0 - edgeTrim * smoothstep(0.04, 0.1, gradMag);
+    // GPUs draw a point smaller than a pixel as a whole one.
+    if (gl_PointSize < 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 
     if (cornerRadius > 0.0) {
         vec2 pastCorner = max(abs(pixelUV - 0.5) * planeSize - (planeSize * 0.5 - cornerRadius), 0.0);

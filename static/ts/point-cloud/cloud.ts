@@ -10,7 +10,7 @@ import {
   type Texture,
 } from 'three';
 import type { AtlasPixels } from './atlas';
-import { CAMERA_Z, PLANE_HEIGHT, POINT_SIZE_UNIT_PX, type Settings } from './config';
+import { CAMERA_Z, DEPTH_PIVOT, PLANE_HEIGHT, type Settings } from './config';
 import { depthPrepassFragmentShader, fragmentShader, vertexShader } from './shaders';
 import { gradientStep } from './sprites';
 import { lerp } from './tween';
@@ -79,6 +79,8 @@ export interface CloudFrame {
   frameIndex: number;
   depthAmount: number;
   edgeScatter: number;
+  /** At 1 the points between two surfaces go. At 0 they stay, and are the ones that scatter. */
+  edgeTrim: number;
   scatterBackBias: number;
   scatterDepthBoost: number;
   ambientWaveStrength: number;
@@ -101,7 +103,8 @@ function createUniforms({ sprite, layout }: AtlasPixels, texture: Texture, plane
     gradientStep: { value: new Vector2(...gradientStep(layout.frameWidth, layout.frameHeight)) },
     planeSize: { value: new Vector2(planeWidth, PLANE_HEIGHT) },
     columns: { value: sprite.columns },
-    sizeAttenuation: { value: POINT_SIZE_UNIT_PX * CAMERA_Z },
+    cameraDistance: { value: CAMERA_Z },
+    depthPivot: { value: DEPTH_PIVOT },
     colorGain: { value: COLOR_GAIN },
     opacityBoost: { value: OPACITY_BOOST },
     alphaClip: { value: ALPHA_CLIP },
@@ -109,6 +112,7 @@ function createUniforms({ sprite, layout }: AtlasPixels, texture: Texture, plane
     frameIndex: { value: 0 },
     depthAmount: { value: 0 },
     edgeScatter: { value: 0 },
+    edgeTrim: { value: 0 },
     scatterBackBias: { value: 0 },
     scatterDepthBoost: { value: 0 },
     ambientWaveStrength: { value: 0 },
@@ -176,6 +180,7 @@ export class PointCloud {
     u.frameIndex.value = frame.frameIndex;
     u.depthAmount.value = frame.depthAmount;
     u.edgeScatter.value = frame.edgeScatter;
+    u.edgeTrim.value = frame.edgeTrim;
     u.scatterBackBias.value = frame.scatterBackBias;
     u.scatterDepthBoost.value = frame.scatterDepthBoost;
     u.ambientWaveStrength.value = frame.ambientWaveStrength;
