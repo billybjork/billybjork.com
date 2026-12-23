@@ -176,6 +176,19 @@ describe('point-cloud projects', () => {
     const networkError = { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR, details: 'manifestLoadError' };
     const slot = () => item('one').querySelector('.pc-hero-slot')!;
 
+    async function showFirstFrame(): Promise<HTMLVideoElement> {
+      await settle();
+      const video = slot().querySelector('video')!;
+      Object.defineProperties(video, {
+        readyState: { configurable: true, value: 2 },
+        videoWidth: { configurable: true, value: 1280 },
+        videoHeight: { configurable: true, value: 720 },
+      });
+      video.dispatchEvent(new Event('loadeddata'));
+      await vi.waitFor(() => expect(slot().classList).toContain('video-visible'));
+      return video;
+    }
+
     beforeEach(() => {
       FakeHls.instances = [];
       vi.stubGlobal('Hls', FakeHls);
@@ -188,21 +201,46 @@ describe('point-cloud projects', () => {
     it('shows once it has a frame, and is torn down on closing', async () => {
       setUp('/one');
       await settle();
-      const video = slot().querySelector('video')!;
       expect(slot().classList).not.toContain('video-visible');
-
-      Object.defineProperties(video, {
-        readyState: { configurable: true, value: 2 },
-        videoWidth: { configurable: true, value: 1280 },
-        videoHeight: { configurable: true, value: 720 },
-      });
-      video.dispatchEvent(new Event('loadeddata'));
-      await vi.waitFor(() => expect(slot().classList).toContain('video-visible'));
+      await showFirstFrame();
 
       pressEscape();
       await settle();
       expect(FakeHls.instances[0]!.destroyed).toBe(true);
       expect(slot().childElementCount).toBe(0);
+    });
+
+    it('plays with sound, in the element loaded during the click', async () => {
+      const load = vi.spyOn(HTMLMediaElement.prototype, 'load');
+      try {
+        setUp();
+        load.mockClear();
+        clickCard('one');
+        const clicked = load.mock.contexts[0];
+        await showFirstFrame();
+        const video = slot().querySelector('video')!;
+        expect(video).toBe(clicked);
+        expect(video.dataset.hlsUrl).toBeTruthy();
+        expect(video.muted).toBe(false);
+      } finally {
+        load.mockRestore();
+      }
+    });
+
+    it('plays without sound where the browser refuses it', async () => {
+      const triedMuted: boolean[] = [];
+      const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+        if (slot().contains(this)) triedMuted.push(this.muted);
+        return this.muted ? Promise.resolve() : Promise.reject(new DOMException('', 'NotAllowedError'));
+      });
+      try {
+        setUp('/one');
+        const video = await showFirstFrame();
+        expect(video.muted).toBe(true);
+        expect(triedMuted).toEqual([false, true]);
+      } finally {
+        play.mockRestore();
+      }
     });
 
     it('is given up after three recoveries in a row, and the project stays open', async () => {

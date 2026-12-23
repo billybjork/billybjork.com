@@ -6,7 +6,7 @@ body {
 
 #main-header {
     visibility: visible;
-    transition: opacity 0.28s ease, transform 0.28s ease, visibility 0s linear 0s;
+    transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s linear 0s;
     will-change: opacity, transform;
 }
 
@@ -15,7 +15,7 @@ body.pc-detail-mode #main-header {
     transform: translateY(-10px);
     pointer-events: none;
     visibility: hidden;
-    transition: opacity 0.28s ease, transform 0.28s ease, visibility 0s linear 0.28s;
+    transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s linear 0.22s;
 }
 
 /* Out of sight before it left the layout, or arriving at a project by its URL: nothing to fade. */
@@ -25,7 +25,7 @@ body.pc-moving > footer:not(.pc-pinned) {
 }
 
 body > footer {
-    transition: opacity 0.28s ease;
+    transition: opacity 0.22s ease;
 }
 
 body.pc-moving > footer {
@@ -86,7 +86,7 @@ body.pc-detail-mode.pc-header-collapsed main {
 }
 
 .page-container .pc-project {
-    transition: opacity 0.42s ease;
+    transition: opacity 0.33s ease;
 }
 
 .page-container.pc-single-project-mode .pc-project:not(.pc-open) {
@@ -151,7 +151,7 @@ body.pc-detail-mode.pc-header-collapsed main {
     display: none;
     opacity: 0;
     transform: translateY(0);
-    transition: opacity 0.28s ease;
+    transition: opacity 0.22s ease;
 }
 
 .pc-project.pc-open .pc-project-main {
@@ -408,7 +408,7 @@ body.editing .pc-project-header {
 .pc-project-details {
     display: none;
     opacity: 0;
-    transition: opacity 0.28s ease;
+    transition: opacity 0.22s ease;
     margin-top: 1rem;
 }
 

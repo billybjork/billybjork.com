@@ -11,14 +11,14 @@ import type { Rect } from './thumbnail';
 import { waitFor } from './tween';
 import { sceneUrl, writeSceneUrl } from './url';
 
-const OPEN_MS = 640;
-const CLOSE_MS = 480;
-const SCATTER_MS = 620;
-const GATHER_MS = 540;
+const OPEN_MS = 500;
+const CLOSE_MS = 380;
+const SCATTER_MS = 490;
+const GATHER_MS = 430;
 /** The video comes in over the cloud once the cloud is nearly its shape, and the two arrive as one. */
-const VIDEO_IN_AFTER_MS = 340;
-const VIDEO_IN_MS = 280;
-const VIDEO_OUT_MS = 240;
+const VIDEO_IN_AFTER_MS = 265;
+const VIDEO_IN_MS = 220;
+const VIDEO_OUT_MS = 190;
 /** Reading down a long project leaves its player far above the screen. The flight home starts no further off than this. */
 const FARTHEST_START_VIEWPORTS = 0.5;
 
@@ -61,6 +61,8 @@ export class ProjectTransitions implements HomepageRuntimeApi {
   private homeTop: number | null = null;
   private unpin = (): void => {};
   private renamedSlug: string | null = null;
+  /** For the next project's player, from the click that opens it. */
+  private clickedVideo: HTMLVideoElement | null = null;
   private transition = new AbortController();
   private readonly listeners = new AbortController();
 
@@ -139,6 +141,8 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     if (card === this.active || !target.closest('.pc-project-header, .pc-card-link')) return;
     event.preventDefault();
     event.stopPropagation();
+    if (this.running) return;
+    this.clickedVideo = card.hlsUrl ? videoAllowedSound() : null;
     this.run(async () => {
       if (this.active) await this.close(this.active, { history: 'none', instant: false });
       await this.open(card, { history: 'push', instant: false });
@@ -441,7 +445,13 @@ export class ProjectTransitions implements HomepageRuntimeApi {
     fragment.innerHTML = html;
     const heroContainer = fragment.querySelector('.video-container');
     const content = fragment.querySelector('.project-content');
-    const video = fragment.querySelector<HTMLVideoElement>('.video-container video');
+    let video = fragment.querySelector<HTMLVideoElement>('.video-container video');
+    if (video && this.clickedVideo) {
+      for (const { name, value } of video.attributes) this.clickedVideo.setAttribute(name, value);
+      video.replaceWith(this.clickedVideo);
+      video = this.clickedVideo;
+    }
+    this.clickedVideo = null;
     // They would darken the video as it comes in, and cost a few frames to build: see `showControlsOnReach`.
     if (video) video.controls = false;
     card.heroSlot.replaceChildren(...(heroContainer ? [heroContainer] : []));
@@ -452,6 +462,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
   }
 
   private async prepareHero(card: Card, video: HTMLVideoElement, signal: AbortSignal): Promise<boolean> {
+    // Silent until it is on screen: see `startPlayback`.
     video.muted = true;
     const ready = await prepareHeroVideo(video, signal);
     if (ready && !signal.aborted && video.videoWidth > 0 && video.videoHeight > 0) {
@@ -508,7 +519,7 @@ export class ProjectTransitions implements HomepageRuntimeApi {
       const { thumbnail } = other;
       return [
         thumbnail.drive('coherence', this.restingCoherence(other), driving),
-        thumbnail.drive('opacity', 1, { ...driving, durationMs: 320 }),
+        thumbnail.drive('opacity', 1, { ...driving, durationMs: 255 }),
         thumbnail.drive('scatterBackBias', 0, driving),
         thumbnail.drive('zPush', 0, driving),
         thumbnail.drive('scatterDepthBoost', 0, driving),
@@ -568,6 +579,25 @@ function fade(element: HTMLElement, from: number, to: number, durationMs: number
   return animation.finished.catch(() => {});
 }
 
+/** Safari plays sound only from an element that was loaded during a click, and the project's HTML arrives after it. */
+function videoAllowedSound(): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.load();
+  return video;
+}
+
+/** Plays with sound, or without it where the browser refuses, as it may on arrival by URL. */
+async function playWithSound(video: HTMLVideoElement): Promise<void> {
+  video.muted = false;
+  try {
+    await video.play();
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+    video.muted = true;
+    await video.play();
+  }
+}
+
 /** Resolves with a frame on screen: the first a playing video paints, or the still one if it may not play. */
 async function startPlayback(video: HTMLVideoElement): Promise<void> {
   const painted = new Promise<void>((resolve) => {
@@ -575,7 +605,7 @@ async function startPlayback(video: HTMLVideoElement): Promise<void> {
     window.setTimeout(resolve, FIRST_PAINT_TIMEOUT_MS);
   });
   try {
-    await video.play();
+    await playWithSound(video);
     await painted;
   } catch {
     // Low Power Mode refuses even muted autoplay; the player's own button is there for that.
