@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block additional_head %}
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="{{ static_url(request, 'build/roll.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="roll-page">
+    <canvas class="roll-canvas" aria-hidden="true"></canvas>
+    <ol class="roll-index">
+        {% for project in projects %}
+        <li>
+            <a
+                href="/{{ project.slug }}"
+                data-slug="{{ project.slug }}"
+                data-date="{{ project.formatted_date }}"
+                data-poster="{{ project.thumbnail_link or '' }}"
+                data-hls-url="{{ project.hls_link or '' }}"
+                data-aspect="{{ (project.hero_aspect_ratio or 16 / 9) | round(8) }}"
+                {% if project.rgbd %}data-rgbd='{{ project.rgbd.to_client() | tojson }}'{% endif %}>{{ project.name }}</a>
+        </li>
+        {% endfor %}
+    </ol>
+    <div class="roll-empty" hidden>
+        <p>That's the whole roll.</p>
+        <button class="roll-rewind" type="button" aria-label="Hang a new roll" title="Hang a new roll">
+            {# A roll seen end on, winding back. #}
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.6v4.8h4.8"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </button>
+    </div>
+    <button class="roll-pile" type="button" hidden>
+        <span class="roll-pile-sheets"></span>
+    </button>
+    <dialog class="roll-tray" aria-label="Sheets you tore off">
+        <button class="roll-close" type="button" aria-label="Back to the roll">&times;</button>
+        <div class="roll-tray-sheets"></div>
+    </dialog>
+    <article class="roll-detail" hidden>
+        <button class="roll-close" type="button" aria-label="Close project">&times;</button>
+        <section class="roll-hero"></section>
+        <div class="roll-detail-main">
+            <header>
+                <h2 class="roll-detail-title"></h2>
+                <span class="roll-detail-date"></span>
+            </header>
+            <div class="roll-detail-body"></div>
+        </div>
+    </article>
+</div>
+{% endblock %}
+
+{% block additional_scripts %}
+<script src="{{ static_url(request, 'build/roll.js') }}" defer></script>
+{% endblock %}

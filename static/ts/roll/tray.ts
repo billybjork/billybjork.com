@@ -1,0 +1,195 @@
+import { watchReducedMotion } from '../core/reduced-motion';
+
+const SPREAD_MS = 560;
+const GATHER_MS = 440;
+/** Between one sheet leaving the pile and the next, less when there are many. */
+const STAGGER_MS = 28;
+const STAGGER_TOTAL_MS = 320;
+const LIFT_MS = 520;
+const LIFT_EASING = 'cubic-bezier(0.5, 0, 0.15, 1)';
+const EASING = 'cubic-bezier(0.3, 0.9, 0.25, 1)';
+
+export interface TrayParts {
+  dialog: HTMLDialogElement;
+  pile: HTMLElement;
+  /** Draws the sheet with this index. */
+  ticket(index: number): HTMLElement;
+  onPick(index: number): void;
+}
+
+/** The pile, dealt out over the page, and gathered up again. */
+export class Tray {
+  private readonly sheets: HTMLElement;
+  private readonly close: HTMLElement;
+  private gathering: Promise<void> | null = null;
+  private reducedMotion = false;
+  private scrolled = 0;
+
+  constructor(private readonly parts: TrayParts) {
+    const { dialog } = parts;
+    this.sheets = dialog.querySelector('.roll-tray-sheets')!;
+    this.close = dialog.querySelector('.roll-close')!;
+    this.close.addEventListener('click', () => void this.gather());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog || event.target === this.sheets) void this.gather();
+    });
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      void this.gather();
+    });
+    // However it closed, the pile is back where it was.
+    dialog.addEventListener('close', () => this.settle());
+    watchReducedMotion((reduced) => {
+      this.reducedMotion = reduced;
+    });
+  }
+
+  get open(): boolean {
+    return this.parts.dialog.open;
+  }
+
+  /** Newest first, which is the top of the pile. */
+  spread(torn: number[]): void {
+    if (this.open) return;
+    this.show(torn);
+    this.parts.dialog.scrollTop = 0;
+    // Once a sheet has landed, the page's own styles have it.
+    this.pileward().forEach(({ button, onPile, buried, delay }) => button.animate([
+      { ...onPile, opacity: buried ? 0 : 1 },
+      { opacity: 1, offset: 0.15 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: SPREAD_MS, delay, easing: EASING, fill: 'backwards' }));
+  }
+
+  /** One sheet's picture grows to `target`, where its project is about to be, and the rest go. */
+  async lift(index: number, target: DOMRect): Promise<void> {
+    const { dialog } = this.parts;
+    this.scrolled = dialog.scrollTop;
+    dialog.classList.add('is-lifting');
+    await this.carry(index, target, null, false);
+  }
+
+  /** The project has the picture now. */
+  leave(): void {
+    this.parts.dialog.close();
+  }
+
+  /** The way back from `lift`, starting from what the project last showed. */
+  async land(torn: number[], index: number, from: DOMRect, still: HTMLCanvasElement | null): Promise<void> {
+    const { dialog } = this.parts;
+    dialog.classList.add('is-lifting');
+    this.show(torn);
+    dialog.scrollTop = this.scrolled;
+    // Laid out while the rest are hidden, so that they fade in.
+    void dialog.offsetWidth;
+    dialog.classList.remove('is-lifting');
+    await this.carry(index, from, still, true);
+  }
+
+  private show(torn: number[]): void {
+    const { dialog, pile, ticket, onPick } = this.parts;
+    this.sheets.replaceChildren(...[...torn].reverse().map((index, place) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.index = String(index);
+      button.style.zIndex = String(torn.length - place);
+      button.append(ticket(index));
+      button.addEventListener('click', () => {
+        if (!this.gathering) onPick(index);
+      });
+      return button;
+    }));
+    dialog.showModal();
+    this.close.focus({ preventScroll: true });
+    pile.classList.add('is-dealt');
+    dialog.classList.add('is-spread');
+  }
+
+  /** Moves a sheet's picture between its place among the sheets and `page`, its place on a project's page. */
+  private async carry(index: number, page: DOMRect, still: HTMLCanvasElement | null, back: boolean): Promise<void> {
+    const image = this.sheets.querySelector<HTMLImageElement>(`[data-index="${index}"] img`);
+    if (!image || this.reducedMotion) return;
+    const lifted = document.createElement('div');
+    lifted.className = 'roll-lifted';
+    Object.assign(lifted.style, { left: `${page.x}px`, top: `${page.y}px`, width: `${page.width}px`, height: `${page.height}px` });
+    lifted.append(image.cloneNode());
+    if (still) {
+      lifted.append(still);
+      still.animate({ opacity: [1, 0] }, { duration: LIFT_MS * 0.7, fill: 'forwards' });
+    }
+    const box = image.getBoundingClientRect();
+    const scale = Math.max(image.offsetWidth / page.width, image.offsetHeight / page.height);
+    const x = box.x + box.width / 2 - (page.x + page.width / 2);
+    const y = box.y + box.height / 2 - (page.y + page.height / 2);
+    const across = (page.width - image.offsetWidth / scale) / 2;
+    const down = (page.height - image.offsetHeight / scale) / 2;
+    const lean = getComputedStyle(image.closest('.roll-ticket')!).rotate;
+    const path = [
+      { transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${lean === 'none' ? '0deg' : lean})`, clipPath: `inset(${down}px ${across}px)` },
+      { transform: 'none', clipPath: 'inset(0px 0px)' },
+    ];
+    this.parts.dialog.append(lifted);
+    image.style.visibility = 'hidden';
+    await lifted.animate(back ? path.reverse() : path, { duration: LIFT_MS, easing: LIFT_EASING, fill: 'both' }).finished;
+    if (!back) return;
+    image.style.visibility = '';
+    lifted.remove();
+  }
+
+  /** Back onto the pile, from wherever the sheets are. */
+  gather(): Promise<void> {
+    const { dialog } = this.parts;
+    if (!this.open || dialog.querySelector('.roll-lifted')) return Promise.resolve();
+    if (this.gathering) return this.gathering;
+    dialog.classList.remove('is-spread');
+    const ways = this.pileward();
+    const last = ways.length - 1;
+    // From wherever each has got to, the bottom of the pile first.
+    const from = ways.map(({ button }) => {
+      const { transform, opacity } = getComputedStyle(button);
+      return { transform, opacity };
+    });
+    this.gathering = Promise.all(ways.map(({ button, onPile, buried }, place) => {
+      button.getAnimations().forEach((move) => move.cancel());
+      return button.animate([
+        from[place]!,
+        { opacity: 1, offset: 0.85 },
+        { ...onPile, opacity: buried ? 0 : 1 },
+      ], { duration: GATHER_MS, delay: ways[last - place]!.delay / 2, easing: EASING, fill: 'both' }).finished;
+    })).then(() => dialog.close(), () => undefined);
+    return this.gathering;
+  }
+
+  private settle(): void {
+    const { dialog, pile } = this.parts;
+    pile.classList.remove('is-dealt');
+    dialog.classList.remove('is-spread', 'is-lifting');
+    dialog.querySelector('.roll-lifted')?.remove();
+    this.gathering = null;
+    this.sheets.replaceChildren();
+  }
+
+  /** Where each sheet on the page belongs on the pile, as a move from its place on the page. */
+  private pileward(): { button: HTMLElement; onPile: { transform: string }; buried: boolean; delay: number }[] {
+    const buttons = [...this.sheets.children] as HTMLElement[];
+    const stacked = [...this.parts.pile.querySelectorAll<HTMLElement>('.roll-ticket')].reverse();
+    if (this.reducedMotion || stacked.length === 0) return [];
+    const stagger = Math.min(STAGGER_MS, STAGGER_TOTAL_MS / buttons.length);
+    const pileBox = this.parts.pile.getBoundingClientRect();
+    const grid = this.sheets.getBoundingClientRect();
+    return buttons.map((button, place) => {
+      const from = stacked[Math.min(place, stacked.length - 1)]!;
+      // Offsets, because a sheet may be on its way already. The pile stands on its bottom edge.
+      const x = pileBox.left + from.offsetWidth / 2 - (grid.left + button.offsetLeft + button.offsetWidth / 2);
+      const y = pileBox.bottom - from.offsetHeight / 2 - (grid.top + button.offsetTop + button.offsetHeight / 2);
+      const scale = from.offsetWidth / button.offsetWidth;
+      const lean = `calc(${from.style.getPropertyValue('--lean')} * 0.667)`;
+      return {
+        button,
+        onPile: { transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${lean})` },
+        buried: place >= stacked.length,
+        delay: place * stagger,
+      };
+    });
+  }
+}

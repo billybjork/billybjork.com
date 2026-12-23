@@ -68,6 +68,12 @@ async def read_root(request: Request, show_drafts: bool = Query(False)):
     return templates.TemplateResponse(request, "index.html", _homepage_context(request, show_drafts))
 
 
+@router.get("/roll", response_class=HTMLResponse, include_in_schema=False)
+async def read_roll(request: Request):
+    """An experiment: the homepage as a roll of paper, a project to a sheet. Nothing links here."""
+    return templates.TemplateResponse(request, "roll.html", _homepage_context(request, show_drafts=False))
+
+
 @router.get("/home", include_in_schema=False)
 async def redirect_home():
     return RedirectResponse(url="/")

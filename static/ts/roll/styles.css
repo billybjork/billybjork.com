@@ -1,0 +1,361 @@
+body:has(.roll-page:not(.is-plain)) {
+    overflow: hidden;
+    height: 100svh;
+    overscroll-behavior: none;
+}
+
+body:has(.roll-page) #main-header {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+    @media (max-width: 768px) {
+        padding-top: var(--spacing-medium);
+    }
+}
+
+body:has(.roll-page) #main-header a {
+    pointer-events: auto;
+}
+
+body:has(.roll-page:not(.is-plain)) > footer {
+    position: fixed;
+    right: 0.75rem;
+    bottom: 0;
+    z-index: 2;
+    @media (max-width: 768px) {
+        display: none;
+    }
+}
+
+.roll-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: 100vw;
+    height: 100svh;
+    display: block;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.roll-canvas.is-over { cursor: grab; }
+.roll-canvas.is-held { cursor: grabbing; }
+.is-plain .roll-canvas { display: none; }
+
+.roll-page:not(.is-plain) .roll-index {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.roll-empty {
+    position: fixed;
+    z-index: 2;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    top: 55%;
+    font-weight: 300;
+    font-size: 1.15rem;
+    /* Once the last sheet has fallen past. */
+    animation: roll-appear 0.5s 1s ease backwards;
+}
+
+.roll-empty p { margin: 0 0 1rem; }
+
+@keyframes roll-appear {
+    from { opacity: 0; visibility: hidden; }
+}
+
+.roll-rewind {
+    display: inline-grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0;
+    color: #1b1a18;
+    background: #f4f1ea;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.roll-rewind svg { transition: rotate 0.5s cubic-bezier(0.3, 0.9, 0.25, 1); }
+.roll-rewind:hover { background: var(--highlight-color); }
+.roll-rewind:hover svg { rotate: -180deg; }
+
+/* Torn sheets */
+
+.roll-ticket {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+    padding: 0.5em 0.5em 0.45em;
+    background: #f4f1ea;
+    color: #1b1a18;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    rotate: var(--lean);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.roll-ticket img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+}
+
+.roll-pile {
+    position: fixed;
+    z-index: 2;
+    left: 1.75rem;
+    bottom: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+/* Its sheets are out on the tray. */
+.roll-pile.is-dealt { visibility: hidden; }
+
+.roll-pile[hidden],
+.roll-empty[hidden],
+.roll-detail[hidden] { display: none; }
+
+.roll-pile-sheets {
+    display: grid;
+    width: 104px;
+    font-size: 7px;
+}
+
+.roll-pile-sheets .roll-ticket {
+    grid-area: 1 / 1;
+    align-self: end;
+    transition: rotate 0.25s ease;
+}
+
+.roll-pile-sheets .roll-ticket:last-child { animation: roll-land 0.45s 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
+.roll-pile:hover .roll-ticket { rotate: calc(var(--lean) * 2); }
+
+@keyframes roll-land {
+    from { translate: 60px 200px; rotate: 40deg; }
+}
+
+@media (max-width: 768px) {
+    .roll-pile { left: 1rem; bottom: 1rem; }
+    .roll-pile-sheets { width: 72px; font-size: 5px; }
+}
+
+.roll-tray {
+    width: 100vw;
+    height: 100svh;
+    max-width: none;
+    max-height: none;
+    padding: 4.5rem clamp(1rem, 5vw, 5rem) 3rem;
+    border: 0;
+    color: var(--primary-color);
+    background: rgba(10, 10, 10, 0);
+    overflow: hidden auto;
+    transition: background-color 0.45s ease;
+}
+
+.roll-tray.is-spread { background: rgba(10, 10, 10, 0.93); }
+.roll-tray::backdrop { background: none; }
+
+.roll-tray-sheets {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(38vw, 210px), 1fr));
+    gap: 2rem clamp(1rem, 3vw, 1.75rem);
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.roll-tray-sheets button {
+    position: relative;
+    align-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.roll-tray-sheets .roll-ticket {
+    rotate: calc(var(--lean) / 3);
+    transition: rotate 0.2s ease, scale 0.2s ease;
+}
+
+.roll-tray-sheets button:hover .roll-ticket { rotate: 0deg; scale: 1.03; }
+.roll-tray > .roll-close {
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.roll-tray.is-spread > .roll-close { opacity: 1; }
+
+/* A sheet on its way to its project's page, or back: the others make room. */
+.roll-tray-sheets { transition: opacity 0.3s ease; }
+.roll-tray.is-lifting .roll-tray-sheets,
+.roll-tray.is-lifting > .roll-close { opacity: 0; }
+.roll-tray.is-lifting { background: var(--background-color); }
+
+.roll-lifted {
+    position: fixed;
+    z-index: 101;
+    pointer-events: none;
+}
+
+.roll-lifted > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.roll-close { position: static; }
+
+.roll-tray-actions .roll-rewind {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+.roll-close {
+    position: fixed;
+    z-index: 3;
+    top: 1rem;
+    right: 1.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(10, 10, 10, 0.6);
+    color: var(--primary-color);
+    font-size: 1.75rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.roll-page .roll-close.is-quiet:focus-visible { outline: none; }
+
+.roll-close:hover { color: var(--highlight-color); }
+
+/* The open project */
+
+.roll-detail {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Until its sheet lands, the page is clear and the sheet shows through where the picture goes. */
+.roll-detail.is-landed { background: var(--background-color); }
+.roll-detail:not(.is-landed) .roll-hero { visibility: hidden; }
+
+.roll-detail > .roll-close,
+.roll-detail-main {
+    opacity: 0;
+    transition: opacity 0.14s ease;
+}
+
+.roll-detail.is-read > .roll-close,
+.roll-detail.is-read .roll-detail-main {
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity 0.35s var(--read-delay, 0s) ease, translate 0.5s var(--read-delay, 0s) cubic-bezier(0.3, 0.9, 0.25, 1);
+}
+
+.roll-detail-main { translate: 0 14px; }
+.roll-detail-body > * { animation: roll-appear 0.25s ease backwards; }
+
+/* What is around the roll steps aside for a project, and comes back once the sheet is most of the way home. */
+body:has(.roll-page) :is(#main-header, footer),
+.roll-pile,
+.roll-empty { transition: opacity 0.3s 0.4s ease, visibility 0s 0.4s; }
+
+body.is-reading :is(#main-header, footer, .roll-pile, .roll-empty) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.16s ease, visibility 0s 0.16s;
+}
+
+.roll-hero {
+    --aspect: 1.7778;
+    width: min(100% - 2rem, 72svh * var(--aspect), 1200px);
+    aspect-ratio: var(--aspect);
+    margin: 4.5rem auto 0;
+    background: center / cover no-repeat;
+    display: grid;
+}
+
+.roll-hero > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.roll-still {
+    width: 100%;
+    height: 100%;
+    transition: opacity 0.5s ease;
+}
+
+.roll-still.is-past { opacity: 0; }
+
+.roll-hero .video-container {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    background: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+/* A video that is ready before the sheet lands waits for it, then fades in over the same picture. */
+.is-landed .video-container.is-ready { opacity: 1; }
+
+.roll-detail-main {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 4rem;
+}
+
+.roll-detail-main header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.roll-detail-title { margin: 0; }
+.roll-detail-date { opacity: 0.6; }
+
+:is(.roll-pile, .roll-rewind, .roll-close, .roll-tray-sheets button):focus-visible {
+    outline: 2px solid var(--highlight-color);
+    outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .roll-pile-sheets .roll-ticket:last-child { animation: none; }
+    .roll-detail *,
+    .roll-tray,
+    .roll-tray *,
+    .roll-rewind svg,
+    .roll-ticket { transition: none; }
+}

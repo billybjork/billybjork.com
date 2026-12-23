@@ -1,0 +1,141 @@
+import { prepareHeroVideo, cleanupProjectDetail, hydrateProjectDetail } from '../project/detail-runtime';
+import { DetailLoader } from '../point-cloud/detail-loader';
+import type { Project } from './print';
+
+const POSTER_AFTER_MS = 900;
+const FADE_MS = 220;
+
+/** The open project, over the roll. */
+export class Detail {
+  readonly loader = new DetailLoader();
+  private readonly hero: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly closeButton: HTMLButtonElement;
+  private life = new AbortController();
+
+  constructor(private readonly root: HTMLElement, onClose: () => void) {
+    this.hero = root.querySelector('.roll-hero')!;
+    this.body = root.querySelector('.roll-detail-body')!;
+    this.closeButton = root.querySelector('.roll-close')!;
+    this.closeButton.addEventListener('click', onClose);
+  }
+
+  /** Lays the project out, unseen, and says where its picture goes. */
+  prepare(project: Project): DOMRect {
+    this.life.abort();
+    this.life = new AbortController();
+    const { signal } = this.life;
+    this.root.hidden = false;
+    this.root.setAttribute('aria-label', project.name);
+    this.root.scrollTop = 0;
+    this.hero.style.setProperty('--aspect', String(project.aspect));
+    this.hero.style.backgroundImage = project.poster ? `url("${project.poster}")` : '';
+    this.hero.replaceChildren();
+    this.root.querySelector('.roll-detail-title')!.textContent = project.name;
+    this.root.querySelector('.roll-detail-date')!.textContent = project.date;
+    this.body.replaceChildren();
+    void this.fill(project, signal);
+    return this.hero.getBoundingClientRect();
+  }
+
+  /** The words come in, after `delay` if a sheet is still on its way. */
+  read(delay = 0): void {
+    this.root.style.setProperty('--read-delay', `${delay}ms`);
+    this.root.classList.add('is-read');
+  }
+
+  /** The picture is in place. `still` is what it showed as it landed, and stays until the video covers it. */
+  land(still: HTMLCanvasElement | null): void {
+    if (still) {
+      still.className = 'roll-still';
+      this.hero.prepend(still);
+      // With no video to wait for any longer, the poster is the sharper picture.
+      const timer = window.setTimeout(() => {
+        if (!this.hero.querySelector('.video-container.is-ready')) still.classList.add('is-past');
+      }, POSTER_AFTER_MS);
+      this.life.signal.addEventListener('abort', () => window.clearTimeout(timer));
+    }
+    this.root.classList.add('is-landed');
+    // For the keyboard and screen readers, without a ring for someone who did not ask where focus went.
+    this.closeButton.classList.add('is-quiet');
+    this.closeButton.addEventListener('blur', () => this.closeButton.classList.remove('is-quiet'), { once: true });
+    this.closeButton.focus({ preventScroll: true });
+  }
+
+  /** Where the picture is and what it shows, for the sheet that takes it back. */
+  leave(): { rect: DOMRect; still: HTMLCanvasElement | null } {
+    const { x, y, width, height } = this.hero.getBoundingClientRect();
+    const video = this.hero.querySelector<HTMLVideoElement>('.video-container.is-ready video');
+    video?.pause();
+    this.root.classList.remove('is-read');
+    // From far down a long page, the sheet comes in from just above the screen.
+    return { rect: new DOMRect(x, Math.max(y, -height * 1.3), width, height), still: video ? frameOf(video) : null };
+  }
+
+  /** The sheet has the picture now. */
+  release(): void {
+    this.root.classList.remove('is-landed');
+  }
+
+  /** For a project with no sheet to come from or go back to. */
+  async fade(shown: boolean): Promise<void> {
+    await this.root.animate({ opacity: shown ? [0, 1] : [1, 0] }, { duration: FADE_MS, easing: 'ease' }).finished;
+  }
+
+  clear(): void {
+    this.life.abort();
+    this.root.classList.remove('is-landed', 'is-read');
+    cleanupProjectDetail(this.root);
+    this.hero.replaceChildren();
+    this.body.replaceChildren();
+    this.root.hidden = true;
+  }
+
+  private async fill(project: Project, signal: AbortSignal): Promise<void> {
+    const fragment = document.createElement('div');
+    try {
+      fragment.innerHTML = await this.loader.load(project.slug);
+    } catch (error) {
+      if (signal.aborted) return;
+      console.error(`Failed to load ${project.slug}:`, error);
+      this.body.textContent = 'This project did not load. Close it and try again.';
+      return;
+    }
+    if (signal.aborted) return;
+    const player = fragment.querySelector<HTMLElement>('.video-container');
+    const content = fragment.querySelector('.project-content');
+    if (content) this.body.replaceChildren(content);
+    if (player) this.hero.append(player);
+    hydrateProjectDetail(this.root);
+
+    const video = player?.querySelector('video');
+    if (!video) return;
+    video.muted = true;
+    if (!(await prepareHeroVideo(video, signal)) || signal.aborted) return;
+    await video.play().catch(() => {
+      // The player's own button is there for a browser that refuses autoplay.
+    });
+    player!.classList.add('is-ready');
+  }
+}
+
+/** The frame on screen, unless the browser keeps it from being read, as it may a stream it plays natively. */
+function frameOf(video: HTMLVideoElement): HTMLCanvasElement | null {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(1024, video.videoWidth);
+  canvas.height = Math.round((canvas.width * video.videoHeight) / video.videoWidth);
+  const context = canvas.getContext('2d')!;
+  try {
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    // Reading one pixel answers it. Reading from the full frame would wait for all of it to leave the GPU.
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 1;
+    const pixel = probe.getContext('2d', { willReadFrequently: true })!;
+    pixel.drawImage(canvas, 0, 0, 1, 1);
+    pixel.getImageData(0, 0, 1, 1);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
