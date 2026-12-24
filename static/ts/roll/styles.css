@@ -74,7 +74,7 @@ body:has(.roll-page) > footer {
 /* Arriving at a project by its URL, the project is the first thing to show. */
 .roll-page.is-opening :is(.roll-canvas, .roll-pile),
 .roll-page.is-opening::before,
-body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; }
+body:has(.roll-page.is-opening) :is(#main-header, body > footer) { visibility: hidden; }
 
 .is-hung .roll-canvas {
     opacity: 1;
@@ -280,6 +280,9 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
 .roll-detail-buttons { display: flex; }
 
 /* The open project */
+
+/* A page that comes with its project waits for the font, as its header does: see `base.html`. */
+.is-typeless .roll-detail-main { clip-path: inset(50%); }
 
 .roll-detail-sheet {
     padding-top: var(--project-top);

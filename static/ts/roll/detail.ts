@@ -24,7 +24,7 @@ export class Detail {
   readonly loader = new DetailLoader();
   private readonly hero: HTMLElement;
   private readonly body: HTMLElement;
-  private readonly closeButton: HTMLButtonElement;
+  private readonly closeButton: HTMLAnchorElement;
   private readonly sheet: HTMLElement;
   readonly caption: PageCaption;
   private life = new AbortController();
@@ -36,7 +36,10 @@ export class Detail {
     this.hero = root.querySelector('.roll-hero')!;
     this.body = root.querySelector('.roll-detail-body')!;
     this.closeButton = root.querySelector('.roll-close')!;
-    this.closeButton.addEventListener('click', onClose);
+    this.closeButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      onClose();
+    });
     this.caption = { title: root.querySelector('.roll-detail-title')!, date: root.querySelector('.roll-detail-date')!, shift: 0 };
   }
 
