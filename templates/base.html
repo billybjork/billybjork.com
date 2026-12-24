@@ -35,13 +35,21 @@
     <header id="main-header">
         <h1><a href="/" class="site-title">Billy Bjork</a></h1>
         <nav>
-            <a href="https://www.magicbutton.studio/" target="_blank" rel="noopener noreferrer">
-                <img src="{{ static_url(request, 'assets/magic-button.webp') }}" alt="Magic Button icon" class="magic-button-icon" fetchpriority="high">
-                Magic Button
+            {# iOS shows `:active` only on what listens for touches. #}
+            <a href="https://www.magicbutton.studio/" class="magic-button" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Magic Button" ontouchstart="">
+                {% include "magic-button.svg" %}
             </a>
             <a href="/me">Me</a>
         </nav>
     </header>
+    {# A tap can be over before `:active` is ever painted, and Enter has none: every click plays the press. #}
+    <script>
+        document.querySelector('.magic-button').addEventListener('click', ({ currentTarget: button }) => {
+            button.classList.remove('is-clicked');
+            void button.offsetWidth;
+            button.classList.add('is-clicked');
+        });
+    </script>
     <main class="{% block main_class %}{% endblock %}">
         {% block content %}{% endblock %}
     </main>

@@ -1,0 +1,30 @@
+<svg viewBox="0 0 32 30" aria-hidden="true">
+    <defs>
+        <linearGradient id="magic-button-metal">
+            <stop offset="0" stop-color="#5a585a"/>
+            <stop offset="0.2" stop-color="#b3b1b2"/>
+            <stop offset="0.5" stop-color="#dcd8da"/>
+            <stop offset="0.8" stop-color="#a5a4a8"/>
+            <stop offset="1" stop-color="#55555a"/>
+        </linearGradient>
+        <linearGradient id="magic-button-side">
+            <stop offset="0" stop-color="#7d0f0d"/>
+            <stop offset="0.25" stop-color="#b51b15"/>
+            <stop offset="0.5" stop-color="#d42318"/>
+            <stop offset="0.75" stop-color="#b01a13"/>
+            <stop offset="1" stop-color="#740d0b"/>
+        </linearGradient>
+        <!-- Everything above the front lip of the socket: the cap sinks behind it. -->
+        <clipPath id="magic-button-socket"><path d="M-4-12H36V16H27.8A11.8 7.4 0 0 1 4.2 16H-4Z"/></clipPath>
+    </defs>
+    <path d="M1.5 16A14.5 9.3 0 0 1 30.5 16V19A14.5 9.3 0 0 1 1.5 19Z" fill="url(#magic-button-metal)" stroke="#141315"/>
+    <ellipse cx="16" cy="16" rx="13.9" ry="8.7" fill="#e9e4e5"/>
+    <ellipse cx="16" cy="16" rx="11.8" ry="7.4" fill="#2a0504"/>
+    <g clip-path="url(#magic-button-socket)">
+        <g class="magic-button-cap">
+            <path d="M4.8 10.5V30H27.2V10.5Z" fill="url(#magic-button-side)"/>
+            <ellipse cx="16" cy="10.5" rx="11.2" ry="7" fill="#fb5a4e"/>
+            <ellipse cx="16" cy="10.3" rx="10.1" ry="6" fill="#ee2a1c"/>
+        </g>
+    </g>
+</svg>
