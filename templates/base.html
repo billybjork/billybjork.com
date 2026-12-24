@@ -39,7 +39,9 @@
             <a href="https://www.magicbutton.studio/" class="magic-button" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Magic Button" ontouchstart="">
                 {% include "magic-button.svg" %}
             </a>
-            <a href="/me">Me</a>
+            <a href="/me" class="me-head" draggable="false" ontouchstart="">
+                <img src="{{ static_url(request, 'assets/me.webp') }}" alt="Me" width="104" height="144" draggable="false">
+            </a>
         </nav>
     </header>
     {# A tap can be over before `:active` is ever painted, and Enter has none: every click plays the press. #}
