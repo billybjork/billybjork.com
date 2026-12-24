@@ -58,9 +58,9 @@ async function start(page: HTMLElement): Promise<void> {
     document.body.classList.add('is-reading');
     indexList.inert = true;
     detail.adopt(projects[open]!);
-    // The roll is behind it, and takes a while to hang. The project goes first.
-    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   }
+  // Hanging the roll holds the page up, so what is already in it is painted first.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 
   const scene = new RollScene(find<HTMLCanvasElement>('.roll-canvas'), projects, {
     onOpen: (index) => void openProject(index, true),

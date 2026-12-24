@@ -41,7 +41,7 @@ Without object storage, set `CONTENT_STARTUP_SYNC_POLICY=off` for a first boot: 
 - `CONTENT_STARTUP_SYNC_POLICY`: `always` (default) pulls `content/` from object storage at startup; `guarded` does so only once the canonical marker exists; `off` skips it.
 - `OBJECT_STORAGE_*` configure any S3-compatible bucket. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET` and `CLOUDFRONT_DOMAIN` are accepted in their place, and are what production sets.
 - `OBJECT_STORAGE_PUBLIC_BASE_URL` (or `CLOUDFRONT_DOMAIN`) is the host written into saved content URLs. `OBJECT_STORAGE_LEGACY_PUBLIC_BASE_URLS` lists older hosts rewritten to it at read time. For a bucket that isn't public, point the base at the app's own `/media` route.
-- `STATIC_VERSION` is the `?v=` cache-buster for `/static/*`, served as immutable. File mtimes are used when unset.
+- `STATIC_VERSION` is the `?v=` cache-buster for `/static/*`, served as immutable. It comes from each file's content when unset.
 
 To move public asset hosts: copy objects preserving keys, set the new base and list the old one as legacy, then optionally `uv run python tools/rewrite_asset_base_urls.py --apply` followed by `uv run python -m cms.sync seed`, since the script changes only local files.
 
