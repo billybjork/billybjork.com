@@ -56,7 +56,7 @@ async function start(page: HTMLElement): Promise<void> {
   if (page.classList.contains('is-opening')) {
     open = projects.findIndex(({ slug }) => slug === projectSlugFromPath(location.pathname));
     document.body.classList.add('is-reading');
-    indexList.inert = true;
+    indexList.inert = pile.inert = true;
     detail.adopt(projects[open]!);
   }
   // Hanging the roll holds the page up, so what is already in it is painted first.
