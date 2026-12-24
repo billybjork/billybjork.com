@@ -140,6 +140,10 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
     object-fit: cover;
 }
 
+/* The stack is in the room, and darkens with it. */
+.roll-pile,
+.roll-ticket.is-flying { filter: opacity(calc(1 - var(--veil, 0))); }
+
 .roll-pile {
     position: fixed;
     z-index: 2;
@@ -208,7 +212,8 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
 }
 
 .roll-tray.is-spread { background: var(--background-color); }
-.roll-tray::backdrop { background: none; }
+/* It covers the window, so Safari would block out the page behind its bars for it, even clear. */
+.roll-tray::backdrop { display: none; }
 
 .roll-tray-sheets {
     position: relative;
@@ -323,10 +328,12 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
 .roll-caption,
 .roll-caption-layer {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
     pointer-events: none;
 }
 
+/* No size of its own: iPhone Safari paints over the page behind its toolbar while a fixed layer reaches there. */
 .roll-caption { z-index: 102; }
 
 .roll-caption-layer > span {
@@ -342,10 +349,9 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
 
 /* What is around the roll steps aside for a project, and comes back once the sheet is most of the way home. */
 body:has(.roll-page) :is(#main-header, body > footer),
-.roll-pile,
 .roll-empty { transition: opacity 0.3s 0.4s ease, visibility 0s 0.4s; }
 
-body.is-reading :is(#main-header, body > footer, .roll-pile, .roll-ticket.is-flying, .roll-empty) {
+body.is-reading :is(#main-header, body > footer, .roll-empty) {
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.16s ease, visibility 0s 0.16s;

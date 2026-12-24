@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { between, matrixOver, quadOf, underPicture, type Quad } from '../../static/ts/roll/caption';
@@ -280,5 +281,15 @@ describe('the flying caption', () => {
     expect(widths).toEqual([...widths].sort((a, b) => a - b));
     expect(widths[0]).toBeCloseTo(220);
     expect(widths[4]).toBeCloseTo(330);
+  });
+});
+
+describe('the roll page on an iPhone', () => {
+  it('has no fixed layer over the whole window, which Safari would block out behind its toolbar', () => {
+    const css = readFileSync('static/ts/roll/styles.css', 'utf-8');
+    const rules = css.match(/[^{}]+\{[^{}]*\}/g)!;
+    const fixed = rules.filter((rule) => /position:\s*fixed/.test(rule));
+    expect(fixed.length).toBeGreaterThan(0);
+    expect(fixed.filter((rule) => /inset:\s*0\s*;|height:\s*100/.test(rule))).toEqual([]);
   });
 });

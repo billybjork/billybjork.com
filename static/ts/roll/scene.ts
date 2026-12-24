@@ -101,6 +101,8 @@ export interface SceneEvents {
   onLetGo(index: number): Arrival;
   /** The last sheet has been let go, or the roll is back. */
   onEmpty(empty: boolean): void;
+  /** The room is this much hidden behind the page, from 0 to 1, while a sheet flies. */
+  onVeil(part: number): void;
   /** The pointer went down on a sheet, which it may be about to open. */
   onPressed(index: number): void;
 }
@@ -331,6 +333,7 @@ export class RollScene {
       if (!opening) this.openSheet = null;
       this.veil.visible = opening;
       this.veil.material.opacity = 1;
+      this.events.onVeil(0);
       if (opening) this.unrollTo(index);
       return Promise.resolve(false);
     }
@@ -750,6 +753,7 @@ export class RollScene {
 
     // The room is back to full light by the time the sheet is.
     this.veil.material.opacity = clamp01(ease(out) * 1.25);
+    this.events.onVeil(this.veil.material.opacity);
     if (t < 1) return;
     if (!flight.opening) this.endFlight();
     else this.flight = null;

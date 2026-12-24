@@ -59,6 +59,7 @@ function start(page: HTMLElement): void {
       if (empty) words.hidden = false;
       else words.animate({ opacity: 0 }, { duration: 180 }).onfinish = () => { words.hidden = true; };
     },
+    onVeil: (part) => page.style.setProperty('--veil', String(part)),
     onLetGo: (index) => stack.receive(index),
   });
   scene.extendAbove(rise());
@@ -151,7 +152,7 @@ function start(page: HTMLElement): void {
     if (push) history.pushState(null, '', withShowDrafts(`/${encodeURIComponent(project.slug)}`));
     document.title = `Billy Bjork | ${project.name}`;
     document.body.classList.add('is-reading');
-    indexList.inert = true;
+    indexList.inert = pile.inert = true;
     const target = detail.prepare(project, push && project.hlsUrl ? videoAllowedSound() : null);
     fromTray = tray.open;
     if (fromTray) {
@@ -201,7 +202,7 @@ function start(page: HTMLElement): void {
       caption.land();
       detail.clear();
     }
-    indexList.inert = false;
+    indexList.inert = pile.inert = false;
     busy = false;
     followUrl();
   }
