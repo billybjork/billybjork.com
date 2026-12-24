@@ -6,7 +6,8 @@ from client_address import peer_is_loopback
 from edit_auth import is_edit_mode
 
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
-PAGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=60"
+# A returning visitor sees the page they have at once, up to a day old, while the browser fetches the next one.
+PAGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=86400"
 EDITOR_PAGE_CACHE_CONTROL = "private, no-store"
 
 

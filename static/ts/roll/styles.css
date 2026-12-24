@@ -345,7 +345,7 @@ body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; 
     will-change: transform;
 }
 
-.roll-detail-body > * { animation: roll-appear 0.25s ease backwards; }
+.roll-detail:not(.is-served) .roll-detail-body > * { animation: roll-appear 0.25s ease backwards; }
 
 /* What is around the roll steps aside for a project, and comes back once the sheet is most of the way home. */
 body:has(.roll-page) :is(#main-header, body > footer),

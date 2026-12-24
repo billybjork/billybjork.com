@@ -10,6 +10,13 @@ export const PLASTER_TILE = 0.8;
 /** The roll's end fills its texture out to this radius. */
 export const END_REACH = 0.38;
 
+const unpainted: (() => void)[] = [];
+
+/** Fills in every texture made so far. They are made blank, so that shaders can compile for them while this runs. */
+export function paintTextures(): void {
+  unpainted.splice(0).forEach((paint) => paint());
+}
+
 type Height = (x: number, y: number) => number;
 
 function randomFrom(seed: number): () => number {
@@ -55,9 +62,8 @@ function strewFibres(heights: Float32Array, size: number, count: number, longest
   }
 }
 
-/** A normal map of `heights`, which are in texels, with `tone` from 0 to 1 in its alpha. */
-function reliefTexture(heights: Float32Array, tone: Float32Array, size: number): DataTexture {
-  const data = new Uint8Array(size * size * 4);
+/** Writes a normal map of `heights`, which are in texels, with `tone` from 0 to 1 in its alpha. */
+function writeRelief(data: Uint8Array, heights: Float32Array, tone: Float32Array, size: number): void {
   for (let y = 0; y < size; y += 1) {
     const up = ((y + 1) % size) * size, down = ((y + size - 1) % size) * size;
     for (let x = 0; x < size; x += 1) {
@@ -71,6 +77,15 @@ function reliefTexture(heights: Float32Array, tone: Float32Array, size: number):
       data[at * 4 + 3] = Math.min(1, Math.max(0, tone[at]!)) * 255;
     }
   }
+}
+
+function reliefTexture(size: number, shape: (heights: Float32Array, tone: Float32Array) => void): DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  unpainted.push(() => {
+    const heights = new Float32Array(size * size), tone = new Float32Array(size * size);
+    shape(heights, tone);
+    writeRelief(data, heights, tone, size);
+  });
   const texture = new DataTexture(data, size, size, RGBAFormat);
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;
@@ -84,68 +99,65 @@ function reliefTexture(heights: Float32Array, tone: Float32Array, size: number):
 /** The face of the paper: fibres, and the dimples pressed into it. Alpha is how thick the fibre lies. */
 export function paperRelief(): DataTexture {
   const size = 512;
-  const dimples = 12;
-  const fibres = new Float32Array(size * size);
-  strewFibres(fibres, size, 5200, 70, 11);
-  const clumps = noise(40, 3), cloud = noise(9, 5);
-  const heights = new Float32Array(size * size);
-  const tone = new Float32Array(size * size);
-  const pitch = size / dimples;
-  for (let y = 0; y < size; y += 1) {
-    const row = Math.floor(y / pitch);
-    const down = y / pitch - row - 0.5;
-    for (let x = 0; x < size; x += 1) {
-      const at = y * size + x;
-      const along = x / pitch + (row % 2 ? 0.5 : 0);
-      const across = along - Math.floor(along) - 0.5;
-      const u = x / size, v = y / size;
-      const matted = clumps(u, v) * 0.6 + cloud(u, v) * 0.4;
-      heights[at] = fibres[at]! * 0.8 + matted * 2.2 - Math.exp(-(across * across + down * down) * 34) * 3.4;
-      tone[at] = matted * 0.75 + 0.12 + fibres[at]! * 0.16;
+  return reliefTexture(size, (heights, tone) => {
+    const dimples = 12;
+    const fibres = new Float32Array(size * size);
+    strewFibres(fibres, size, 5200, 70, 11);
+    const clumps = noise(40, 3), cloud = noise(9, 5);
+    const pitch = size / dimples;
+    for (let y = 0; y < size; y += 1) {
+      const row = Math.floor(y / pitch);
+      const down = y / pitch - row - 0.5;
+      for (let x = 0; x < size; x += 1) {
+        const at = y * size + x;
+        const along = x / pitch + (row % 2 ? 0.5 : 0);
+        const across = along - Math.floor(along) - 0.5;
+        const u = x / size, v = y / size;
+        const matted = clumps(u, v) * 0.6 + cloud(u, v) * 0.4;
+        heights[at] = fibres[at]! * 0.8 + matted * 2.2 - Math.exp(-(across * across + down * down) * 34) * 3.4;
+        tone[at] = matted * 0.75 + 0.12 + fibres[at]! * 0.16;
+      }
     }
-  }
-  return reliefTexture(heights, tone, size);
+  });
 }
 
 /** Paper that has been wound, pulled and handled: slow swells and soft rumples. */
 export function creaseRelief(): DataTexture {
   const size = 256;
-  const swell = noise(5, 21), wander = noise(7, 22), rumple = noise(17, 23), fine = noise(64, 24);
-  const heights = new Float32Array(size * size);
-  const tone = new Float32Array(size * size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const at = y * size + x;
-      const u = x / size, v = y / size;
-      heights[at] = swell(u, v) * 9 + wander(u, v) * 5 + rumple(u, v) * 1.6;
-      tone[at] = fine(u, v) * 0.65 + rumple(u, v) * 0.35;
+  return reliefTexture(size, (heights, tone) => {
+    const swell = noise(5, 21), wander = noise(7, 22), rumple = noise(17, 23), fine = noise(64, 24);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const at = y * size + x;
+        const u = x / size, v = y / size;
+        heights[at] = swell(u, v) * 9 + wander(u, v) * 5 + rumple(u, v) * 1.6;
+        tone[at] = fine(u, v) * 0.65 + rumple(u, v) * 0.35;
+      }
     }
-  }
-  return reliefTexture(heights, tone, size);
+  });
 }
 
 /** Painted plaster: the orange peel a roller leaves, over a trowelled wall. */
 export function plasterRelief(): DataTexture {
   const size = 512;
-  const trowel = noise(6, 31), peel = noise(90, 32), grit = noise(150, 33);
-  const heights = new Float32Array(size * size);
-  const tone = new Float32Array(size * size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const at = y * size + x;
-      const u = x / size, v = y / size;
-      heights[at] = trowel(u, v) * 6 + peel(u, v) * 0.5 + grit(u, v) * 0.42;
-      tone[at] = trowel(u, v);
+  return reliefTexture(size, (heights, tone) => {
+    const trowel = noise(6, 31), peel = noise(90, 32), grit = noise(150, 33);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const at = y * size + x;
+        const u = x / size, v = y / size;
+        heights[at] = trowel(u, v) * 6 + peel(u, v) * 0.5 + grit(u, v) * 0.42;
+        tone[at] = trowel(u, v);
+      }
     }
-  }
-  return reliefTexture(heights, tone, size);
+  });
 }
 
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext('2d')!);
+  unpainted.push(() => draw(canvas.getContext('2d')!));
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 16;

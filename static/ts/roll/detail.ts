@@ -71,6 +71,15 @@ export class Detail {
     return this.hero.getBoundingClientRect();
   }
 
+  /** The page came with this project laid out, as `prepare` would have, so there is only the script to add. */
+  adopt(project: Project): void {
+    fitTitle(this.caption.title);
+    this.land(null);
+    void this.start(null, this.life.signal);
+    // The server counts a view when it serves the fragment.
+    void this.loader.load(project.slug).catch(() => {});
+  }
+
   /** The title and date are flying, so the page does not show its own. */
   carry(carried: boolean): void {
     this.root.classList.toggle('is-carried', carried);
@@ -122,7 +131,7 @@ export class Detail {
 
   clear(): void {
     this.life.abort();
-    this.root.classList.remove('is-landed', 'is-read', 'is-carried');
+    this.root.classList.remove('is-served', 'is-landed', 'is-read', 'is-carried');
     settle(this.sheet);
     cleanupProjectDetail(this.root);
     this.hero.replaceChildren();
@@ -145,6 +154,12 @@ export class Detail {
     const content = fragment.querySelector('.project-content');
     if (content) this.body.replaceChildren(content);
     if (player) this.hero.append(player);
+    void this.start(clicked, signal);
+  }
+
+  /** Brings what is laid out to life, and plays the video. */
+  private async start(clicked: HTMLVideoElement | null, signal: AbortSignal): Promise<void> {
+    const player = this.hero.querySelector<HTMLElement>('.video-container');
     const own = player?.querySelector('video');
     const video = own && adoptVideo(own, clicked);
     hydrateProjectDetail(this.root);

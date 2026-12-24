@@ -39,17 +39,28 @@ function readProjects(links: HTMLAnchorElement[]): Project[] {
   });
 }
 
-function start(page: HTMLElement): void {
+async function start(page: HTMLElement): Promise<void> {
   const find = <T extends HTMLElement>(selector: string): T => page.querySelector<T>(selector)!;
   const links = [...page.querySelectorAll<HTMLAnchorElement>('.roll-index a')];
   const projects = readProjects(links);
   const pile = find<HTMLButtonElement>('.roll-pile');
   const stack = new Stack(page, pile, ticket);
   let open: number | null = null;
-  let busy = false;
+  /** Until this clears, the URL is what remembers what was asked for: see `followUrl`. */
+  let busy = true;
   /** The open project was picked from the torn sheets, and goes back there. */
   let fromTray = false;
   const indexList = find('.roll-index');
+
+  const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
+  if (page.classList.contains('is-opening')) {
+    open = projects.findIndex(({ slug }) => slug === projectSlugFromPath(location.pathname));
+    document.body.classList.add('is-reading');
+    indexList.inert = true;
+    detail.adopt(projects[open]!);
+    // The roll is behind it, and takes a while to hang. The project goes first.
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  }
 
   const scene = new RollScene(find<HTMLCanvasElement>('.roll-canvas'), projects, {
     onOpen: (index) => void openProject(index, true),
@@ -61,9 +72,8 @@ function start(page: HTMLElement): void {
     },
     onVeil: (part) => page.style.setProperty('--veil', String(part)),
     onLetGo: (index) => stack.receive(index),
-  });
+  }, open);
   scene.extendAbove(rise());
-  const detail = new Detail(find('.roll-detail'), () => void closeProject(true));
   const tray = new Tray({
     dialog: find<HTMLDialogElement>('.roll-tray'),
     pile,
@@ -171,7 +181,6 @@ function start(page: HTMLElement): void {
       if (!flew) await detail.fade(true);
     }
     scene.pause();
-    page.classList.remove('is-opening');
     busy = false;
     followUrl();
   }
@@ -248,18 +257,17 @@ function start(page: HTMLElement): void {
     event.preventDefault();
   });
 
-  followUrl();
-  if (open === null) page.classList.remove('is-opening');
-  else page.classList.add('is-hung');
+  if (open !== null) page.classList.add('is-hung');
+  page.classList.remove('is-opening');
   void scene.hang().then(() => page.classList.add('is-hung'));
+  busy = false;
+  followUrl();
 }
 
 const page = document.querySelector<HTMLElement>('.roll-page')!;
 initProjectInteractions();
-try {
-  start(page);
-} catch (error) {
+start(page).catch((error: unknown) => {
   // The clouds page has posters to show without WebGL.
   console.error('The roll did not start:', error);
   showView('clouds');
-}
+});

@@ -156,8 +156,8 @@ a:hover {
    Site header
    ========================= */
 
-/* Until the font is here: see `base.html`. */
-.is-typeless body > :is(header, footer) { visibility: hidden; }
+/* Until the font is here: see `base.html`. Not by `visibility`, which the roll brings back late, for closing a project. */
+.is-typeless body > :is(header, footer) { clip-path: inset(50%); }
 
 #main-header {
     display: flex;

@@ -132,6 +132,24 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             self.assertIsNone(BeautifulSoup(app.client.get("/").text, "html.parser").select_one(".is-opening"))
             self.assertEqual(app.client.get("/missing").status_code, 404)
 
+    def test_a_projects_own_page_comes_with_the_project_in_it(self) -> None:
+        with managed_test_app() as app:
+            page = BeautifulSoup(app.client.get("/sample-project").text, "html.parser")
+            detail = page.select_one(".roll-detail.is-served.is-landed.is-read")
+            self.assertFalse(detail.has_attr("hidden"))
+            self.assertEqual(detail.select_one(".roll-detail-title").get_text(), "Sample Project")
+            self.assertEqual(detail.select_one(".roll-detail-date").get_text(), "January, 2024")
+
+            # The same content as the fragment that opening it from the roll fetches.
+            fragment = BeautifulSoup(app.client.get("/sample-project?_partial=1").text, "html.parser")
+            served = detail.select_one(".roll-detail-body > .project-content")
+            self.assertEqual(served.get_text(" ", strip=True), fragment.select_one(".project-content").get_text(" ", strip=True))
+            self.assertIn("Seed project body", served.get_text())
+
+            home = BeautifulSoup(app.client.get("/").text, "html.parser").select_one(".roll-detail")
+            self.assertTrue(home.has_attr("hidden"))
+            self.assertIsNone(home.select_one(".project-content"))
+
     def test_only_editors_get_the_page_that_edits(self) -> None:
         with managed_test_app() as app:
             self.assertIn("build/roll.js", app.client.get("/sample-project?edit").text)
@@ -244,7 +262,7 @@ class AppRoutesIntegrationTests(unittest.TestCase):
         with managed_test_app() as app:
             self._add_draft(app)
             public = app.client.get("/")
-            self.assertEqual(public.headers["cache-control"], "public, max-age=300, stale-while-revalidate=60")
+            self.assertEqual(public.headers["cache-control"], "public, max-age=300, stale-while-revalidate=86400")
             self.assertIn("Cookie", public.headers["vary"])
 
             app.login()

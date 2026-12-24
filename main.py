@@ -7,7 +7,6 @@ from contextlib import asynccontextmanager, suppress
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR
@@ -22,6 +21,7 @@ from middleware.cache_control import CacheControlMiddleware
 from middleware.forwarded_proto import ForwardedProtoMiddleware
 from middleware.security_headers import SecurityHeadersMiddleware
 from routers import admin, admin_media, auth, feed, media as media_router, pages, valentine
+from static_files import CompressedStaticFiles
 from templating import templates
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(CacheControlMiddleware)
 
-    app.mount("/static", StaticFiles(directory=SRC_DIR / "static"), name="static")
+    app.mount("/static", CompressedStaticFiles(directory=SRC_DIR / "static"), name="static")
 
     app.include_router(auth.router)
     app.include_router(admin.router)

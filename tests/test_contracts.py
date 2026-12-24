@@ -127,23 +127,33 @@ class FrontendMarkupTests(unittest.TestCase):
             self.assert_contract(app.client.get("/?view=clouds").text, self.contract["homepageForEditors"])
             self.assert_contract(app.client.get("/contract-project?edit").text, self.contract["homepageForEditors"])
 
+    def test_no_page_waits_for_a_stylesheet_to_paint(self) -> None:
+        with managed_test_app() as app:
+            for path in ("/", "/sample-project", "/me", "/missing"):
+                soup = BeautifulSoup(app.client.get(path).text, "html.parser")
+                self.assertEqual(soup.select('link[rel="stylesheet"]'), [], path)
+                styles = "".join(style.get_text() for style in soup.select("style"))
+                self.assertIn("--background-color", styles, path)
+                # Relative URLs would resolve against the page.
+                self.assertNotIn("../", styles, path)
+                font = soup.select_one('link[rel="preload"][as="font"]')["href"]
+                self.assertIn(f'url("{font}")', styles, path)
+
     def test_each_page_loads_its_own_versioned_assets(self) -> None:
         with managed_test_app() as app:
             homepage = app.client.get("/").text
             self.assertIn("build/roll.js", homepage)
-            self.assertIn("build/roll.css", homepage)
             self.assertNotIn("build/edit.js", homepage)
             # The other view costs the homepage nothing until its key is pressed.
             self.assertNotIn("point-cloud", homepage)
 
             clouds = app.client.get("/?view=clouds").text
             self.assertIn("build/point-cloud.js", clouds)
-            self.assertIn("build/point-cloud.css", clouds)
             self.assertIn("build/point-cloud-atlas.js", clouds)
             self.assertNotIn("build/roll", clouds)
 
             valentine = app.client.get("/will-you-be-my-valentine").text
-            self.assertRegex(valentine, r"/static/valentine/valentine\.js\?v=\d+")
+            self.assertRegex(valentine, r"/static/valentine/valentine\.js\?v=[0-9a-f]+")
 
 
 if __name__ == "__main__":

@@ -3,21 +3,25 @@
 {% block additional_head %}
 {% include "view_transition.html" %}
 {# The roll waits for its first sheet's picture, so these start with the page. The URLs are `posterUrl`'s in print.ts. #}
-{% if not opening_slug %}
+{% if opening_project %}
+{% if opening_project.video.thumbnail %}<link rel="preload" as="image" fetchpriority="high" href="{{ opening_project.video.thumbnail }}">{% endif %}
+{% else %}
 {% for project in projects[:2] if project.thumbnail_link %}
 <link rel="preload" as="image" crossorigin href="{{ project.thumbnail_link }}?print">
 {% endfor %}
 {% endif %}
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="{{ static_url(request, 'build/roll.css') }}">
+{{ inline_css('build/roll.css') }}
+<script src="{{ static_url(request, 'build/roll.js') }}" defer></script>
 <noscript><style>
     html { overflow: auto !important; }
     .roll-index { position: relative !important; z-index: 2; width: auto !important; height: auto !important; clip-path: none !important; }
+    .roll-detail-buttons { display: none !important; }
 </style></noscript>
 {% endblock %}
 
 {% block content %}
-<div class="roll-page{% if opening_slug %} is-opening{% endif %}">
+<div class="roll-page{% if opening_project %} is-opening{% endif %}">
     <canvas class="roll-canvas" aria-hidden="true"></canvas>
     <ol class="roll-index">
         {% for project in projects %}
@@ -47,7 +51,8 @@
         <button class="roll-close icon-button close-button" type="button" aria-label="Back to the roll"></button>
         <div class="roll-tray-sheets"></div>
     </dialog>
-    <article class="roll-detail" hidden>
+    {# A project's own page comes with the project laid out in it, as `Detail` lays out one that is opened from the roll. #}
+    <article {% if opening_project %}class="roll-detail is-served is-landed is-read" aria-label="{{ opening_project.name }}"{% else %}class="roll-detail" hidden{% endif %}>
         <div class="roll-detail-buttons">
             {% if is_dev_mode %}
             <button class="icon-button" type="button" data-homepage-edit-project aria-label="Edit project" title="Edit">
@@ -57,19 +62,24 @@
             <button class="roll-close icon-button close-button" type="button" aria-label="Close project"></button>
         </div>
         <div class="roll-detail-sheet">
+            {% if opening_project %}
+            {% set aspect = (opening_project.to_card().hero_aspect_ratio or 16 / 9) | round(8) %}
+            <section class="roll-hero" style="--aspect: {{ aspect }};{% if opening_project.video.thumbnail %} background-image: url('{{ opening_project.video.thumbnail }}');{% endif %}">
+                {% with project = opening_project %}{% include "project_hero.html" %}{% endwith %}
+            </section>
+            {% else %}
             <section class="roll-hero"></section>
+            {% endif %}
             <div class="roll-detail-main">
                 <header class="project-caption">
-                    <h2 class="roll-detail-title project-title"></h2>
-                    <span class="roll-detail-date project-date"></span>
+                    <h2 class="roll-detail-title project-title">{{ opening_project.name if opening_project }}</h2>
+                    <span class="roll-detail-date project-date">{{ opening_project.formatted_date if opening_project }}</span>
                 </header>
-                <div class="roll-detail-body"></div>
+                <div class="roll-detail-body">
+                    {% if opening_project %}{% with project = opening_project %}{% include "project_content.html" %}{% endwith %}{% endif %}
+                </div>
             </div>
         </div>
     </article>
 </div>
-{% endblock %}
-
-{% block additional_scripts %}
-<script src="{{ static_url(request, 'build/roll.js') }}" defer></script>
 {% endblock %}

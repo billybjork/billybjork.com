@@ -1,0 +1,22 @@
+{% if project.video.hls %}
+<section
+    class="video-container"
+    id="hero"
+    {% if project.video.aspect_ratio %}
+    style="--video-aspect-ratio: {{ project.video.aspect_ratio | round(8) }};"
+    {% endif %}>
+    <video playsinline
+           controls
+           preload="auto"
+           fetchpriority="high"
+           {% if project.video.video_width and project.video.video_height %}width="{{ project.video.video_width }}" height="{{ project.video.video_height }}"{% endif %}
+           {% if project.video.thumbnail %}poster="{{ project.video.thumbnail }}"{% endif %}
+           data-hls-url="{{ project.video.hls }}"
+           {% if project.video.video_width and project.video.video_height %}
+           data-video-width="{{ project.video.video_width }}"
+           data-video-height="{{ project.video.video_height }}"
+           {% endif %}>
+           
+    </video>
+</section>
+{% endif %}

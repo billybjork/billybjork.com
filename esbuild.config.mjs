@@ -1,7 +1,9 @@
 import * as esbuild from 'esbuild';
-import { mkdirSync, rmSync } from 'fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { brotliCompressSync } from 'zlib';
+import { threeSlim } from './three-slim.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const isWatch = process.argv.includes('--watch');
@@ -22,6 +24,14 @@ function prepareOutputDir() {
   mkdirSync(absoluteOutputDir, { recursive: true });
 }
 
+/** `CompressedStaticFiles` in static_files.py serves these. Compressing this hard takes too long to do per request. */
+function compressOutput() {
+  const directory = join(__dirname, outputDir);
+  readdirSync(directory).filter((name) => /\.(js|css)$/.test(name)).forEach((name) => {
+    writeFileSync(join(directory, `${name}.br`), brotliCompressSync(readFileSync(join(directory, name))));
+  });
+}
+
 /** @type {esbuild.BuildOptions} */
 const buildOptions = {
   entryPoints,
@@ -36,6 +46,7 @@ const buildOptions = {
   logLevel: 'info',
 
   plugins: [
+    threeSlim,
     {
       name: 'build-notifications',
       setup(build) {
@@ -72,6 +83,7 @@ async function build() {
       console.log('Watching for changes...');
     } else {
       await esbuild.build(buildOptions);
+      compressOutput();
     }
   } catch (error) {
     console.error('Build failed:', error);

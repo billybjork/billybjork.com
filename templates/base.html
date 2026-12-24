@@ -15,7 +15,7 @@
         <meta property="og:image" content="{{ og_image_link if og_image_link else '' }}">
     <meta name="color-scheme" content="dark">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/assets/fonts/roboto-slab-v36-latin.woff2">
-    <link rel="stylesheet" href="{{ static_url(request, 'css/styles.css') }}">
+    {{ inline_css('css/styles.css') }}
     {# The icons would paint before the words they stand beside. #}
     <script>
         document.documentElement.classList.add('is-typeless');

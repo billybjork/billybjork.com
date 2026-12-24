@@ -48,6 +48,17 @@ def _visible_project(request: Request, slug: str) -> ProjectInfo:
     return project
 
 
+async def _stats(request: Request, slug: str) -> dict | None:
+    """How often a project was seen, for its editor."""
+    if not is_edit_mode(request):
+        return None
+    try:
+        return await asyncio.to_thread(get_project_stats, slug)
+    except Exception:
+        logger.warning("Failed to load analytics for %s", slug, exc_info=True)
+        return None
+
+
 def _homepage(request: Request, context: dict) -> HTMLResponse:
     """
     The projects as a roll of paper. The `1` key swaps it for the point clouds, by loading
@@ -66,6 +77,7 @@ def _homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo 
         page["page_meta_description"] = opening.meta_description
         page["og_image_link"] = opening.og_image_link or page["og_image_link"]
         page["opening_slug"] = opening.slug
+        page["opening_project"] = opening
     cards = _homepage_cards(show_drafts and page["is_dev_mode"])
     if opening and all(card.slug != opening.slug for card in cards):
         cards.append(opening.to_card())
@@ -113,7 +125,8 @@ async def read_project(
     project = _visible_project(request, project_slug)
 
     if not _is_partial_request(request):
-        return _homepage(request, _homepage_context(request, show_drafts, opening=project))
+        context = _homepage_context(request, show_drafts, opening=project)
+        return _homepage(request, {**context, "analytics": await _stats(request, project_slug)})
 
     # Views count on the fragment only: opening a project, including by direct
     # entry, always fetches it, so counting full pages too would double-count.
@@ -127,13 +140,6 @@ async def read_project(
             request.headers.get("referer"),
         )
 
-    stats = None
-    if is_edit_mode(request):
-        try:
-            stats = await asyncio.to_thread(get_project_stats, project_slug)
-        except Exception:
-            logger.warning("Failed to load analytics for %s", project_slug, exc_info=True)
-
     return templates.TemplateResponse(
-        request, "project_details.html", {"project": project, "analytics": stats}
+        request, "project_details.html", {"project": project, "analytics": await _stats(request, project_slug)}
     )

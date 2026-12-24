@@ -1,25 +1,51 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from config import SRC_DIR
 
 _STATIC_ROOT = SRC_DIR / "static"
 
 
+@lru_cache(maxsize=64)
+def _digest(file: Path, _mtime_ns: int) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()[:12]
+
+
 def versioned_url(url: str, file: Path) -> str:
-    """The URL with a `?v=` cache-buster, since /static is served immutable."""
+    """
+    The URL with a `?v=` cache-buster, since /static is served immutable. It comes from the
+    content, so a deploy that leaves a file as it was leaves it in visitors' caches.
+    """
     version = os.getenv("STATIC_VERSION", "").strip()
     if not version:
         try:
-            version = str(int(file.stat().st_mtime))
+            version = _digest(file, file.stat().st_mtime_ns)
         except FileNotFoundError:
             return url
     return f"{url}?v={version}"
+
+
+@lru_cache(maxsize=8)
+def _stylesheet(file: Path, _mtime_ns: int) -> Markup:
+    css = file.read_text(encoding="utf-8").replace("url(\"../assets/", "url(\"/static/assets/")
+    return Markup(f"<style>{css}</style>")
+
+
+def inline_css(path: str) -> Markup:
+    """A stylesheet in the page itself, which then paints without waiting for another request."""
+    file = _STATIC_ROOT / path
+    try:
+        return _stylesheet(file, file.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return Markup("")
 
 
 def static_url(request, path: str) -> str:
@@ -29,4 +55,5 @@ def static_url(request, path: str) -> str:
 
 templates = Jinja2Templates(directory=SRC_DIR / "templates")
 templates.env.globals["static_url"] = static_url
+templates.env.globals["inline_css"] = inline_css
 templates.env.globals["current_year"] = lambda: datetime.now().year

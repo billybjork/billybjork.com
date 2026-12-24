@@ -13,7 +13,7 @@ import { COLUMNS, Paper, STEP_SECONDS, type Sheet } from './paper';
 import type { Point, Quad } from './caption';
 import { PAPER, Print, type Line, type Project } from './print';
 import type { Arrival } from './stack';
-import { END_REACH, layersTexture, occlusionTexture, PLASTER_TILE } from './textures';
+import { END_REACH, layersTexture, occlusionTexture, paintTextures, PLASTER_TILE } from './textures';
 import { Winding, woundSheets, type Lying } from './winding';
 
 const FIELD_OF_VIEW = 26;
@@ -30,6 +30,8 @@ const CLICK_PIXELS = 7;
 const REST_MS = 320;
 const FLY_MS = 760;
 const PRINTS_KEPT = 12;
+/** In sheet widths a second. */
+const STILL_SPEED = 0.02;
 /** The page's `--background-color`. */
 const PAGE = '#1c1b19';
 /** The roll is hung with its first pictures on it, or without them if they take longer than this. */
@@ -135,8 +137,10 @@ export class RollScene {
   private readonly drawn = new Map<number, Drawn>();
   private readonly raycaster = new Raycaster();
   private readonly surfaces: Surfaces;
-  /** Worn by the one sheet in flight. Made ahead, so the first flight does not wait for its shader. */
+  /** Worn by the one sheet in flight. */
   private flying: PaperMaterial | null = null;
+  /** The room and the first sheets can be drawn. */
+  private readonly drawable: Promise<unknown>;
   private hand: Hand | null = null;
   /** The sheet the last press ended on without pulling it. */
   private pressed: number | null = null;
@@ -159,7 +163,9 @@ export class RollScene {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly projects: Project[],
-    private readonly events: SceneEvents
+    private readonly events: SceneEvents,
+    /** The project whose page is already open over the roll. */
+    opening: number | null = null
   ) {
     this.layouts = layoutSheets(projects.map(({ aspect }) => aspect));
     const last = this.layouts[this.layouts.length - 1];
@@ -216,19 +222,31 @@ export class RollScene {
     this.resize();
     this.listen();
     this.unrollFirst();
-    this.prepareFlight();
+    if (opening === null) this.firstSheets.forEach((index) => this.draw(index));
+    // The graphics driver works on the shaders while the textures are painted.
+    this.drawable = this.renderer.compileAsync(this.scene, this.camera).then(() => {
+      // Unseen, but it leaves the first frame that is seen little to do beyond its pictures.
+      if (this.paused) this.drawAll(performance.now());
+    });
+    paintTextures();
+    if (opening !== null) this.hangBehind(opening);
     requestAnimationFrame((now) => this.frame(now));
+  }
+
+  private get firstSheets(): number[] {
+    return this.layouts.slice(0, 2).map((_, index) => index);
   }
 
   /** Starts the roll turning, once its first sheets are printed. By the time this resolves it has been drawn. */
   async hang(): Promise<void> {
-    const prints = this.layouts.slice(0, 2).map((_, index) => this.draw(index).print.ready);
-    await Promise.race([Promise.all(prints), new Promise((resolve) => setTimeout(resolve, PICTURES_MS))]);
     if (this.openSheet === null) {
+      const prints = this.firstSheets.map((index) => this.draw(index).print.ready);
+      await Promise.race([Promise.all([this.drawable, ...prints]), new Promise((resolve) => setTimeout(resolve, PICTURES_MS))]);
       this.restlessUntil = performance.now() + 900;
       this.paused = false;
     }
     for (let drawn = 0; drawn < 2; drawn += 1) await new Promise(requestAnimationFrame);
+    void this.prepareFlight();
   }
 
   /** The canvas now starts this far above the window: see `rise`. The view through the window stays the same. */
@@ -330,11 +348,13 @@ export class RollScene {
     this.openSheet = index;
     const sheet = this.paper.sheets[index]!;
     if (this.reducedMotion || !sheet.live || sheet.state !== 'attached') {
-      if (!opening) this.openSheet = null;
-      this.veil.visible = opening;
-      this.veil.material.opacity = 1;
       this.events.onVeil(0);
-      if (opening) this.unrollTo(index);
+      if (opening) {
+        this.hangBehind(index);
+      } else {
+        this.openSheet = null;
+        this.veil.visible = false;
+      }
       return Promise.resolve(false);
     }
     this.endFlight();
@@ -342,7 +362,7 @@ export class RollScene {
     if (carried) print.carry(carried, performance.now() / 1000);
     if (follow) print.lend(true);
     const { picture, height } = sheet.layout;
-    const material = this.flying!;
+    const material = this.flying ??= this.surfaces.paper(print.texture, sheet.layout, true);
     material.map = print.texture;
     material.userData.bare.value = trimmed(opening ? 0 : 1);
     material.userData.span.value.copy(hanging.material.userData.span.value);
@@ -369,20 +389,36 @@ export class RollScene {
     this.paused = true;
   }
 
-  private prepareFlight(): void {
+  /** Behind an open project, with that project's sheet off the roll. */
+  private hangBehind(index: number): void {
+    this.openSheet = index;
+    this.veil.visible = true;
+    this.veil.material.opacity = 1;
+    this.unrollTo(index);
+  }
+
+  /** Gets the first flight's shader ready, so that it does not wait for it. */
+  private async prepareFlight(): Promise<void> {
     if (this.layouts.length === 0) return;
-    const { print } = this.draw(0);
-    this.flying = this.surfaces.paper(print.texture, this.layouts[0]!, true);
-    // The graphics driver only finishes a shader when something is drawn with it, if only an unseen speck.
-    const speck = new Mesh(sheetGeometry(2, this.layouts[0]!), this.flying);
+    const { print } = this.draw(this.openSheet ?? 0);
+    const speck = new Mesh(sheetGeometry(2, this.layouts[0]!), this.flying ??= this.surfaces.paper(print.texture, this.layouts[0]!, true));
     speck.castShadow = true;
     speck.frustumCulled = false;
+    await this.renderer.compileAsync(speck, this.camera, this.scene);
+    // Finishing it holds a frame up, which shows only while the paper moves. A hand on it may be about to open it.
+    while (!this.paused && !this.hand && this.flight === null && Math.abs(this.feed.speed) > STILL_SPEED) {
+      await new Promise(requestAnimationFrame);
+    }
+    if (this.flight) return;
+    // The graphics driver only finishes a shader when something is drawn with it, if only an unseen speck.
     this.scene.add(speck);
+    const { visible } = this.veil;
     this.veil.visible = true;
     this.renderer.render(this.scene, this.camera);
-    this.veil.visible = false;
+    this.veil.visible = visible;
     this.scene.remove(speck);
     speck.geometry.dispose();
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Out of sight behind the page, so that closing it finds the sheet hanging. */
@@ -641,6 +677,10 @@ export class RollScene {
       this.step();
       this.owed -= STEP_SECONDS;
     }
+    this.drawAll(now);
+  }
+
+  private drawAll(now: number): void {
     this.placeRoll();
     this.placeSheets(now);
     this.advanceJourneys(now);
