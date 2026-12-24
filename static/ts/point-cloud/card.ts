@@ -1,7 +1,7 @@
 import { readRgbdSprite, type RgbdSprite } from './sprites';
 import { Thumbnail } from './thumbnail';
 
-/** A project on the page, parsed once from the markup `index.html` renders. */
+/** A project on the page, parsed once from the markup `clouds.html` renders. */
 export interface Card {
   slug: string;
   item: HTMLElement;

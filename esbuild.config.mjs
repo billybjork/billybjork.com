@@ -7,7 +7,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const isWatch = process.argv.includes('--watch');
 const outputDir = 'static/build';
 
-// point-cloud.js for the homepage and the worker it decodes in, about.js for /me, roll.js for /roll, edit.js for editors.
+// roll.js for the homepage, point-cloud.js for its other view and the worker it decodes in, about.js for /me, edit.js for editors.
 const entryPoints = {
   about: 'static/ts/about/index.ts',
   edit: 'static/ts/edit/index.ts',

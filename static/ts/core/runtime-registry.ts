@@ -16,7 +16,7 @@ declare global {
 /**
  * point-cloud.js and edit.js are separate bundles, each with its own copy of this module, so the
  * runtime travels through `window`. Both are deferred, point-cloud.js first, so edit.js finds it
- * registered on any page that has one.
+ * registered on any page that has one. The roll has none: projects are edited in the clouds page.
  */
 export function registerHomepageRuntime(runtime: HomepageRuntimeApi): void {
   window.__bbHomepageRuntime = runtime;

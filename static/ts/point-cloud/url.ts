@@ -1,9 +1,10 @@
+import { inThisView } from '../core/homepage-view';
 import { projectSlugFromPath } from '../core/project-path';
 import { withShowDrafts } from '../core/show-drafts';
 
 /** Where a project, or the list, lives. */
 export function sceneUrl(slug: string | null): string {
-  const url = new URL(withShowDrafts(slug ? `/${encodeURIComponent(slug)}` : '/'));
+  const url = new URL(inThisView(withShowDrafts(slug ? `/${encodeURIComponent(slug)}` : '/')));
   // Opening the project the URL already names keeps the heading it points at.
   if (slug && projectSlugFromPath(window.location.pathname) === slug) {
     url.hash = window.location.hash;

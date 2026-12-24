@@ -1,4 +1,4 @@
-import { isEditingActive } from '../core/edit-state';
+import { isNextLookKey, showView } from '../core/homepage-view';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { AtlasLoader } from './atlas';
 import { hidePoster, readCards, showPoster, type Card } from './card';
@@ -23,12 +23,6 @@ const STARTUP_SETTLE_MS = 900;
 const MAX_SPRITE_SPEED = 30;
 const SCROLL_PX_PER_SPRITE_FRAME = 15;
 const SCROLL_SPEED_RATE = 0.35;
-
-/** Not while typing: the header's dialogs take digits too. */
-export function isColorModeKey(event: KeyboardEvent): boolean {
-  if (event.key !== '1' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return false;
-  return !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'));
-}
 
 interface CloudSlot {
   card: Card;
@@ -158,10 +152,14 @@ export class PointCloudScene {
     });
   }
 
-  /** An easter egg: `1` recolours every cloud by the next of COLOR_MODES. */
+  /** `1` recolours every cloud by the next of COLOR_MODES, and after the last goes back to the roll. */
   private onKeyDown(event: KeyboardEvent): void {
-    if (!isColorModeKey(event) || this.projects.isDetailOpen || isEditingActive()) return;
-    this.colorMode = (this.colorMode + 1) % COLOR_MODES.length;
+    if (!isNextLookKey(event) || this.projects.isDetailOpen) return;
+    if (this.colorMode === COLOR_MODES.length - 1) {
+      showView('roll');
+      return;
+    }
+    this.colorMode += 1;
     this.wake();
   }
 

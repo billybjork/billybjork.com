@@ -16,7 +16,7 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |
 | `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py`, `media/rgbd_format.py` | The bucket and public URLs; settings; the bucket's layout, sprite and point-cloud atlas formats, shared by `cms` and `media` |
 | `tools/` | One-off scripts, and `tools/rgbd/`: the point-cloud atlas pipeline (`just rgbd`) |
-| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `point-cloud/` (the homepage), `about/`, `edit/`, with `project/` (an open project's content) and `core/` shared |
+| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `roll/` (the homepage), `point-cloud/` (its other view, `?view=clouds`, which the `1` key brings up and projects are edited in), `about/`, `edit/`, with `project/` (an open project's content) and `core/` shared |
 
 ## Setup
 

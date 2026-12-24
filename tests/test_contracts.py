@@ -114,8 +114,8 @@ class FrontendMarkupTests(unittest.TestCase):
         with managed_test_app() as app:
             (app.projects_dir / "contract-project.md").write_text(CONTRACT_PROJECT, encoding="utf-8")
 
-            self.assert_contract(app.client.get("/").text, self.contract["homepage"])
-            self.assert_contract(app.client.get("/contract-project").text, self.contract["homepage"])
+            self.assert_contract(app.client.get("/?view=clouds").text, self.contract["homepage"])
+            self.assert_contract(app.client.get("/contract-project?view=clouds").text, self.contract["homepage"])
 
             fragment = app.client.get("/contract-project?_partial=1")
             soup = self.assert_contract(fragment.text, self.contract["detailFragment"])
@@ -124,15 +124,23 @@ class FrontendMarkupTests(unittest.TestCase):
             self.assertIn("caf\u00e9", base64.b64decode(encoded).decode("utf-8"))
 
             app.login()
-            self.assert_contract(app.client.get("/").text, self.contract["homepageForEditors"])
+            self.assert_contract(app.client.get("/?view=clouds").text, self.contract["homepageForEditors"])
+            self.assert_contract(app.client.get("/contract-project?edit").text, self.contract["homepageForEditors"])
 
     def test_each_page_loads_its_own_versioned_assets(self) -> None:
         with managed_test_app() as app:
             homepage = app.client.get("/").text
-            self.assertIn("build/point-cloud.js", homepage)
-            self.assertIn("build/point-cloud.css", homepage)
-            self.assertIn("build/point-cloud-atlas.js", homepage)
+            self.assertIn("build/roll.js", homepage)
+            self.assertIn("build/roll.css", homepage)
             self.assertNotIn("build/edit.js", homepage)
+            # The other view costs the homepage nothing until its key is pressed.
+            self.assertNotIn("point-cloud", homepage)
+
+            clouds = app.client.get("/?view=clouds").text
+            self.assertIn("build/point-cloud.js", clouds)
+            self.assertIn("build/point-cloud.css", clouds)
+            self.assertIn("build/point-cloud-atlas.js", clouds)
+            self.assertNotIn("build/roll", clouds)
 
             valentine = app.client.get("/will-you-be-my-valentine").text
             self.assertRegex(valentine, r"/static/valentine/valentine\.js\?v=\d+")

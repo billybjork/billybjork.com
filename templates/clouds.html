@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 
 {% block additional_head %}
+{% include "view_transition.html" %}
+{# The same projects as the page without `view`, which is the one to find. #}
+<meta name="robots" content="noindex">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="{{ static_url(request, 'build/point-cloud.css') }}">
 {# The first cloud's atlases, on their way before the script that asks for them. The URLs are `atlasUrl`'s in sprites.ts. #}

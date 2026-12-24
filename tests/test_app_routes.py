@@ -114,19 +114,36 @@ class AppRoutesIntegrationTests(unittest.TestCase):
     def test_homepage_lists_every_project_as_a_link_with_its_title_and_date(self) -> None:
         with managed_test_app() as app:
             self._add_draft(app)
-            page = BeautifulSoup(app.client.get("/").text, "html.parser")
-            links = {link["href"]: link.get_text(strip=True) for link in page.select(".pc-card-link")}
-            self.assertEqual(links, {"/sample-project": "Sample Project"})
+            for path, selector in (("/", ".roll-index a"), ("/?view=clouds", ".pc-card-link")):
+                page = BeautifulSoup(app.client.get(path).text, "html.parser")
+                links = {link["href"]: link.get_text(strip=True) for link in page.select(selector)}
+                self.assertEqual(links, {"/sample-project": "Sample Project"})
             self.assertEqual(page.select_one(".pc-project-title").get_text(), "Sample Project")
             self.assertEqual(page.select_one(".pc-project-meta").get_text(), "January, 2024")
             self.assertIsNone(page.select_one(".pc-opening"))
 
     def test_project_page_is_the_homepage_opening_that_project(self) -> None:
         with managed_test_app() as app:
-            page = BeautifulSoup(app.client.get("/sample-project").text, "html.parser")
-            self.assertIsNotNone(page.select_one(".pc-opening"))
-            self.assertIn("Sample Project", page.select_one('meta[property="og:title"]')["content"])
+            for path, opening in (("/sample-project", ".is-opening"), ("/sample-project?view=clouds", ".pc-opening")):
+                page = BeautifulSoup(app.client.get(path).text, "html.parser")
+                self.assertIsNotNone(page.select_one(opening))
+                self.assertIn("Sample Project", page.select_one('meta[property="og:title"]')["content"])
+                self.assertEqual(page.select_one('meta[name="robots"]') is None, path == "/sample-project")
+            self.assertIsNone(BeautifulSoup(app.client.get("/").text, "html.parser").select_one(".is-opening"))
             self.assertEqual(app.client.get("/missing").status_code, 404)
+
+    def test_only_editors_get_the_page_that_edits(self) -> None:
+        with managed_test_app() as app:
+            self.assertIn("build/roll.js", app.client.get("/sample-project?edit").text)
+            app.login()
+            self.assertIn("build/point-cloud.js", app.client.get("/sample-project?edit").text)
+            roll = BeautifulSoup(app.client.get("/sample-project").text, "html.parser")
+            self.assertIsNotNone(roll.select_one(".roll-detail [data-homepage-edit-project]"))
+
+    def test_the_rolls_first_address_leads_to_the_homepage(self) -> None:
+        with managed_test_app() as app:
+            response = app.client.get("/roll", follow_redirects=False)
+            self.assertEqual(response.headers["location"], "/")
 
     def test_public_about_page_renders_seeded_content(self) -> None:
         with managed_test_app() as app:
@@ -156,7 +173,7 @@ class AppRoutesIntegrationTests(unittest.TestCase):
                 f"    base_url: {base_url}\n    frames: 30\n    columns: 5\n    sizes: [640x480, 320x240]\n---\n\nBody\n",
                 encoding="utf-8",
             )
-            page = BeautifulSoup(app.client.get("/").text, "html.parser")
+            page = BeautifulSoup(app.client.get("/?view=clouds").text, "html.parser")
             surf = page.select_one('[data-slug="surf"]')
             rgbd = json.loads(surf["data-rgbd"])
             self.assertEqual(rgbd["base_url"], base_url)
@@ -184,10 +201,11 @@ class AppRoutesIntegrationTests(unittest.TestCase):
 
             # `atlasUrl` in sprites.ts builds the same ones; a mismatch would download them twice.
             self.assertEqual(
-                preloads("/"),
+                preloads("/?view=clouds"),
                 [f"{base_url}/{name}_320x240.avif?v=1700000000" for name in ("rgb", "depth")],
             )
-            self.assertEqual(preloads("/sample-project"), [])
+            self.assertEqual(preloads("/sample-project?view=clouds"), [])
+            self.assertEqual(preloads("/"), [])
 
     def _add_draft(self, app) -> None:
         (app.projects_dir / "secret-draft.md").write_text(

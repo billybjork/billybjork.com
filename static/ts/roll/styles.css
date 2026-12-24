@@ -7,12 +7,12 @@
 
 :root.is-risen { --bleed: 120px; }
 
-html:has(.roll-page:not(.is-plain)) {
+html:has(.roll-page) {
     overflow: hidden;
     overscroll-behavior: none;
 }
 
-body:has(.roll-page:not(.is-plain)) {
+body:has(.roll-page) {
     overflow: visible;
     height: calc(100svh + var(--rise));
     min-height: 0;
@@ -25,11 +25,11 @@ body:has(.roll-page) #main-header {
     pointer-events: none;
 }
 
-body:has(.roll-page) #main-header a {
+body:has(.roll-page) #main-header :is(a, button) {
     pointer-events: auto;
 }
 
-body:has(.roll-page:not(.is-plain)) > footer {
+body:has(.roll-page) > footer {
     position: fixed;
     right: 0;
     bottom: 0;
@@ -56,7 +56,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
  * The wall as the scene lights it (`wallTexture`), so the page starts out in the room. The canvas
  * comes in over it with the roll already hung.
  */
-.roll-page:not(.is-plain)::before {
+.roll-page::before {
     content: '';
     position: absolute;
     top: 0;
@@ -71,6 +71,11 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 .roll-canvas { opacity: 0; }
 
+/* Arriving at a project by its URL, the project is the first thing to show. */
+.roll-page.is-opening :is(.roll-canvas, .roll-pile),
+.roll-page.is-opening::before,
+body:has(.roll-page.is-opening) :is(#main-header, footer) { visibility: hidden; }
+
 .is-hung .roll-canvas {
     opacity: 1;
     transition: opacity 0.35s ease;
@@ -78,9 +83,8 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 .roll-canvas.is-over { cursor: grab; }
 .roll-canvas.is-held { cursor: grabbing; }
-.is-plain .roll-canvas { display: none; }
 
-.roll-page:not(.is-plain) .roll-index {
+.roll-page .roll-index {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -260,12 +264,15 @@ body:has(.roll-page:not(.is-plain)) > footer {
     object-fit: cover;
 }
 
-.roll-close {
+.roll-tray > .roll-close,
+.roll-detail-buttons {
     position: fixed;
     z-index: 3;
     top: var(--button-top);
     right: var(--page-margin);
 }
+
+.roll-detail-buttons { display: flex; }
 
 /* The open project */
 
@@ -290,7 +297,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
 .roll-detail:not(.is-landed) :is(.roll-hero, .project-caption),
 .roll-detail.is-carried .project-caption { visibility: hidden; }
 
-.roll-detail > .roll-close,
+.roll-detail-buttons,
 .roll-detail-body {
     opacity: 0;
     transition: opacity 0.14s ease;
@@ -298,7 +305,7 @@ body:has(.roll-page:not(.is-plain)) > footer {
 
 .roll-detail-body { translate: 0 14px; }
 
-.roll-detail.is-read > .roll-close,
+.roll-detail.is-read .roll-detail-buttons,
 .roll-detail.is-read .roll-detail-body {
     opacity: 1;
     translate: 0 0;

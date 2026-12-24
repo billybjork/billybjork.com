@@ -1,6 +1,9 @@
 import '../project/styles.css';
 import './styles.css';
+import { isNextLookKey, showView } from '../core/homepage-view';
+import { projectSlugFromPath } from '../core/project-path';
 import { rise } from '../core/rise';
+import { withShowDrafts } from '../core/show-drafts';
 import { videoAllowedSound } from '../project/detail-runtime';
 import { initProjectInteractions } from '../project/interactions';
 import { swipeToClose } from '../project/swipe-close';
@@ -145,7 +148,7 @@ function start(page: HTMLElement): void {
     busy = true;
     open = index;
     const project = projects[index]!;
-    if (push) history.pushState(null, '', `#${project.slug}`);
+    if (push) history.pushState(null, '', withShowDrafts(`/${encodeURIComponent(project.slug)}`));
     document.title = `Billy Bjork | ${project.name}`;
     document.body.classList.add('is-reading');
     indexList.inert = true;
@@ -167,13 +170,14 @@ function start(page: HTMLElement): void {
       if (!flew) await detail.fade(true);
     }
     scene.pause();
+    page.classList.remove('is-opening');
     busy = false;
     followUrl();
   }
 
   async function closeProject(push: boolean): Promise<void> {
     if (open === null) return;
-    if (push) history.pushState(null, '', location.pathname);
+    if (push) history.pushState(null, '', withShowDrafts('/'));
     // Asked while it is still opening, it closes once it has: the URL is read again then.
     if (busy) return;
     busy = true;
@@ -204,7 +208,7 @@ function start(page: HTMLElement): void {
 
   /** The URL says what is open. */
   function followUrl(): void {
-    const slug = decodeURIComponent(location.hash.slice(1));
+    const slug = projectSlugFromPath(location.pathname);
     const wanted = projects.findIndex((project) => project.slug === slug);
     if (wanted === (open ?? -1)) return;
     if (open !== null) void closeProject(false);
@@ -237,13 +241,15 @@ function start(page: HTMLElement): void {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (step) scene.bring(Math.max(scene.paper.first, Math.min(projects.length - 1, scene.current + step)));
     else if (event.key === 'Enter' && document.activeElement === document.body) void openProject(scene.current, true);
+    else if (isNextLookKey(event) && !busy) showView('clouds');
     else if (event.key === 'Backspace' || event.key === 'Delete') scene.tearCurrent();
     else return;
     event.preventDefault();
   });
 
   followUrl();
-  if (open !== null) page.classList.add('is-hung');
+  if (open === null) page.classList.remove('is-opening');
+  else page.classList.add('is-hung');
   void scene.hang().then(() => page.classList.add('is-hung'));
 }
 
@@ -251,9 +257,8 @@ const page = document.querySelector<HTMLElement>('.roll-page')!;
 initProjectInteractions();
 try {
   start(page);
-  page.classList.add('is-ready');
 } catch (error) {
-  // Without WebGL the list of links is the page.
+  // The clouds page has posters to show without WebGL.
   console.error('The roll did not start:', error);
-  page.classList.add('is-plain');
+  showView('clouds');
 }

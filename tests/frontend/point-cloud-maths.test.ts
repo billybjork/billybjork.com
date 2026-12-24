@@ -6,7 +6,7 @@ import { pointUvs } from '../../static/ts/point-cloud/cloud';
 import { ease, naturalCoherence, viewportPosition, wrapFrame } from '../../static/ts/point-cloud/math';
 import { packAtlas, packedLayout } from '../../static/ts/point-cloud/pack';
 import { anchorShift } from '../../static/ts/point-cloud/renderer';
-import { isColorModeKey } from '../../static/ts/point-cloud/scene';
+import { isNextLookKey, urlInView } from '../../static/ts/core/homepage-view';
 import { atlasUrl, fitsTexture, gradientStep, pointStride, readRgbdSprite, type RgbdSprite } from '../../static/ts/point-cloud/sprites';
 import { sceneUrl } from '../../static/ts/point-cloud/url';
 
@@ -173,12 +173,21 @@ describe('scene URLs', () => {
     expect(sceneUrl('lead-me-home')).toBe('http://localhost/lead-me-home?show_drafts=true');
     expect(sceneUrl(null)).toBe('http://localhost/?show_drafts=true');
   });
+
+  it('stays in the clouds until asked for the roll, which keeps its address clean', () => {
+    window.history.replaceState(null, '', '/?view=clouds');
+    expect(sceneUrl('surf')).toBe('http://localhost/surf?view=clouds');
+    expect(urlInView('roll')).toBe('http://localhost/');
+    window.history.replaceState(null, '', '/surf');
+    expect(sceneUrl(null)).toBe('http://localhost/');
+    expect(urlInView('clouds')).toBe('http://localhost/surf?view=clouds');
+  });
 });
 
-describe('the colour mode key', () => {
+describe('the key for the next look', () => {
   it('is a bare 1, and not one being typed', () => {
     const answers: boolean[] = [];
-    const listen = (event: KeyboardEvent) => answers.push(isColorModeKey(event));
+    const listen = (event: KeyboardEvent) => answers.push(isNextLookKey(event));
     document.addEventListener('keydown', listen);
     document.body.innerHTML = '<input>';
     const press = (target: Element, init: KeyboardEventInit) => (

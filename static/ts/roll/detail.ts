@@ -2,6 +2,7 @@ import { focusQuietly } from '../core/quiet-focus';
 import {
   adoptVideo, cleanupProjectDetail, hydrateProjectDetail, playWithSound, prepareHeroVideo,
 } from '../project/detail-runtime';
+import { scrollToHashTarget } from '../project/hash-scroll';
 import { settle } from '../project/swipe-close';
 import { fitTitle } from '../project/title';
 import { DetailLoader } from '../point-cloud/detail-loader';
@@ -147,6 +148,9 @@ export class Detail {
     const own = player?.querySelector('video');
     const video = own && adoptVideo(own, clicked);
     hydrateProjectDetail(this.root);
+    void this.landed.then(() => {
+      if (!signal.aborted) scrollToHashTarget();
+    });
 
     if (!video) return;
     // Silent, and still, until it is on screen.

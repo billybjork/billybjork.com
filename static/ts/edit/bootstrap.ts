@@ -9,11 +9,17 @@ import { showProjectCreateDialog } from './project-create';
 import { restorePersistedScroll } from './scroll';
 import { openEditor } from './session';
 
-/** Only the homepage template mounts projects, so a page without its runtime has none to edit. */
+/** Projects are edited in the clouds page, which `?edit` asks for. The roll has no runtime to edit in. */
 async function editProject(): Promise<void> {
   const runtime = getHomepageRuntime();
   const slug = runtime?.getOpenProjectSlug() || projectSlugFromPath(window.location.pathname);
-  if (!runtime || !slug) return;
+  if (!slug) return;
+  if (!runtime) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('edit', '');
+    window.location.assign(url.toString());
+    return;
+  }
 
   const readySlug = await runtime.waitForProjectReady(slug);
   if (readySlug) await openEditor(projectPage(readySlug));

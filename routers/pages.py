@@ -48,8 +48,18 @@ def _visible_project(request: Request, slug: str) -> ProjectInfo:
     return project
 
 
+def _homepage(request: Request, context: dict) -> HTMLResponse:
+    """
+    The projects as a roll of paper. The `1` key swaps it for the point clouds, by loading
+    `?view=clouds`, so the roll carries nothing of theirs. Projects are edited there too.
+    """
+    params = request.query_params
+    clouds = params.get("view") == "clouds" or (context["is_dev_mode"] and "edit" in params)
+    return templates.TemplateResponse(request, "clouds.html" if clouds else "roll.html", context)
+
+
 def _homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo | None = None) -> dict:
-    """`opening` is the project the URL names; the page opens it from its card, so it always has one."""
+    """`opening` is the project the URL names; the page opens it from its place in the list, so it always has one."""
     page = _page_context(request)
     if opening:
         page["page_title"] = opening.name
@@ -65,16 +75,11 @@ def _homepage_context(request: Request, show_drafts: bool, opening: ProjectInfo 
 
 @router.get("/", response_class=HTMLResponse)
 async def read_root(request: Request, show_drafts: bool = Query(False)):
-    return templates.TemplateResponse(request, "index.html", _homepage_context(request, show_drafts))
-
-
-@router.get("/roll", response_class=HTMLResponse, include_in_schema=False)
-async def read_roll(request: Request):
-    """An experiment: the homepage as a roll of paper, a project to a sheet. Nothing links here."""
-    return templates.TemplateResponse(request, "roll.html", _homepage_context(request, show_drafts=False))
+    return _homepage(request, _homepage_context(request, show_drafts))
 
 
 @router.get("/home", include_in_schema=False)
+@router.get("/roll", include_in_schema=False)
 async def redirect_home():
     return RedirectResponse(url="/")
 
@@ -108,9 +113,7 @@ async def read_project(
     project = _visible_project(request, project_slug)
 
     if not _is_partial_request(request):
-        return templates.TemplateResponse(
-            request, "index.html", _homepage_context(request, show_drafts, opening=project)
-        )
+        return _homepage(request, _homepage_context(request, show_drafts, opening=project))
 
     # Views count on the fragment only: opening a project, including by direct
     # entry, always fetches it, so counting full pages too would double-count.

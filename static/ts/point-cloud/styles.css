@@ -1,4 +1,4 @@
-/* Styles for the homepage (templates/index.html). */
+/* Styles for the homepage as point clouds (templates/clouds.html). */
 #main-header {
     visibility: visible;
     transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s linear 0s;
