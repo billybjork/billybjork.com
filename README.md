@@ -10,13 +10,13 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | --- | --- |
 | `main.py` | `create_app()`: wiring, startup, error pages |
 | `routers/` | HTTP: `pages` (public site), `media` (`/media/*`), `feed`, `auth`, `admin` (content APIs), `admin_media` (upload and video APIs), `valentine` |
-| `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py` | Who may edit, who is asking, page-view stats, Jinja setup |
+| `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py`, `static_files.py` | Who may edit, who is asking, page-view stats, Jinja setup (with each page's CSS inline), `/static` in brotli |
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |
 | `object_storage.py`, `config.py`, `media/keys.py`, `media/sprite_format.py`, `media/rgbd_format.py` | The bucket and public URLs; settings; the bucket's layout, sprite and point-cloud atlas formats, shared by `cms` and `media` |
 | `tools/` | One-off scripts, and `tools/rgbd/`: the point-cloud atlas pipeline (`just rgbd`) |
-| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`): `roll/` (the homepage), `point-cloud/` (its other view, `?view=clouds`, which the `1` key brings up and projects are edited in), `about/`, `edit/`, with `project/` (an open project's content) and `core/` shared |
+| `static/ts/` | Frontend, one esbuild bundle per entry (`esbuild.config.mjs`, with the unused parts of three.js cut by `three-slim.mjs`): `roll/` (the homepage), `point-cloud/` (its other view, `?view=clouds`, which the `1` key brings up and projects are edited in), `about/`, `edit/`, with `project/` (an open project's content) and `core/` shared |
 
 ## Setup
 
