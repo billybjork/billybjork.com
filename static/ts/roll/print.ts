@@ -69,7 +69,6 @@ export class Print {
   constructor(
     private readonly project: Project,
     private readonly layout: SheetLayout,
-    private readonly number: string,
     anisotropy: number
   ) {
     const canvas = document.createElement('canvas');
@@ -246,12 +245,7 @@ export class Print {
   }
 
   private drawCaption(): void {
-    const { context: c, layout: { picture } } = this;
-    c.textBaseline = 'alphabetic';
-    c.fillStyle = FAINT;
-    c.font = `400 ${DATE_PIXELS}px "Roboto Slab"`;
-    c.textAlign = 'right';
-    c.fillText(this.number, WIDTH - CAPTION_LEFT, (picture.y + picture.height) * WIDTH + DATE_LINE);
+    this.context.textBaseline = 'alphabetic';
     this.lines.forEach((line) => this.drawLine(line, this.lent));
   }
 

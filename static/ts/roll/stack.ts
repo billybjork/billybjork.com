@@ -1,4 +1,5 @@
 import { matrixOver, type Point, type Quad } from './caption';
+import type { Unstacking } from './scene';
 
 const SHOWN = 4;
 /** The sheet turns into the stack's own small print of it over this part of its way. */
@@ -56,7 +57,30 @@ export class Stack {
     };
   }
 
-  clear(): void {
+  /** Gets ready to go back on the roll, with the roll's first sheet at the bottom. */
+  unstack(): Unstacking {
+    const bottom = this.sheets.firstElementChild as HTMLElement;
+    const first = this.ticket(0);
+    first.style.setProperty('--lean', bottom.style.getPropertyValue('--lean'));
+    bottom.replaceWith(first);
+    const { length } = this.sheets.children;
+    let place = this.placeOf(first, first.offsetWidth, first.offsetHeight);
+    return {
+      place: () => {
+        if (first.isConnected) place = this.placeOf(first, first.offsetWidth, first.offsetHeight);
+        return place;
+      },
+      left: (part) => {
+        if (part === 0) {
+          if (this.torn.length > 0) this.clear();
+          return;
+        }
+        [...this.sheets.children].slice(Math.ceil(part * length)).forEach((sheet) => sheet.remove());
+      },
+    };
+  }
+
+  private clear(): void {
     this.torn.length = 0;
     this.sheets.replaceChildren();
     this.label();

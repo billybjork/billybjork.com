@@ -14,6 +14,7 @@ import type { Point, Quad } from './caption';
 import { PAPER, Print, type Line, type Project } from './print';
 import type { Arrival } from './stack';
 import { END_REACH, layersTexture, occlusionTexture, PLASTER_TILE } from './textures';
+import { Winding, woundSheets, type Lying } from './winding';
 
 const FIELD_OF_VIEW = 26;
 const TURN = -0.4;
@@ -84,6 +85,14 @@ export interface FlyingSheet {
   outline(): Point[];
 }
 
+/** The stack, as the sheets on it go back on the roll. */
+export interface Unstacking {
+  /** Where its bottom sheet lies, in window pixels. */
+  place(): Quad;
+  /** This much of it is still there, from 1 to 0. */
+  left(part: number): void;
+}
+
 export type Follow = (sheet: FlyingSheet) => void;
 
 export interface SceneEvents {
@@ -131,6 +140,7 @@ export class RollScene {
   private pressed: number | null = null;
   private flight: Flight | null = null;
   private readonly journeys = new Map<number, { journey: Journey; arrival: Arrival }>();
+  private winding: { winding: Winding; stack: Unstacking; done: () => void } | null = null;
   private openSheet: number | null = null;
   private paused = true;
   private reducedMotion = false;
@@ -241,22 +251,64 @@ export class RollScene {
 
   bring(index: number): void {
     const sheet = this.layouts[index];
-    if (!sheet || index < this.paper.first) return;
+    if (!sheet || index < this.paper.first || this.winding) return;
     this.feed.easeTo(presentedAt(sheet, this.total));
     this.restlessUntil = performance.now() + REST_MS;
   }
 
   tearCurrent(): void {
-    this.paper.tear(this.current, true);
+    if (!this.winding) this.paper.tear(this.current, true);
   }
 
-  reset(): void {
+  /** The roll is full again. The torn sheets wind back on it from the stack, or with reduced motion are just there. */
+  rewind(stack: Unstacking): Promise<void> {
     this.landAll();
     if (this.hand) this.hand.strip = [];
     this.drawn.forEach(({ mesh }) => this.roll.add(mesh));
     this.paper.reset();
     this.events.onEmpty(false);
-    this.unrollFirst();
+    if (this.reducedMotion) {
+      stack.left(0);
+      this.unrollFirst();
+      return Promise.resolve();
+    }
+    const sheets = woundSheets(this.layouts.length).map((index) => this.paper.sheets[index]!);
+    const winding = new Winding(sheets, this.total, this.lying(stack.place()));
+    return new Promise((done) => {
+      this.winding = { winding, stack, done };
+    });
+  }
+
+  private wind(elapsed: number): void {
+    const { winding, stack, done } = this.winding!;
+    const { fed } = winding;
+    winding.advance(elapsed, this.lying(stack.place()));
+    stack.left(winding.left);
+    this.spinner.rotation.x += (winding.fed - fed) / winding.radius;
+    this.feed.fed = winding.fed;
+    this.feed.speed = winding.speed;
+    if (!winding.done) return;
+    this.winding = null;
+    this.owed = 0;
+    this.feed.easeTo(presentedAt(this.layouts[0]!, this.total), winding.stiffness);
+    this.restlessUntil = performance.now() + 900;
+    done();
+  }
+
+  private lying(place: Quad): Lying {
+    const [a, b, c, d] = place.map(({ x, y }) => this.roll.worldToLocal(this.atDepth(x, y, STACK))) as
+      [Vector3, Vector3, Vector3, Vector3];
+    return { foot: c.clone().add(d).divideScalar(2), right: b.sub(a), up: a.clone().sub(d) };
+  }
+
+  /** Prints what a rewind shows, a sheet at a time, so that it does not wait for them. */
+  private async prepareWinding(): Promise<void> {
+    for (const index of woundSheets(this.layouts.length)) {
+      const { print } = this.draw(index);
+      await print.ready;
+      if (this.paper.first < this.layouts.length) return;
+      this.renderer.initTexture(print.texture);
+    }
   }
 
   /** The picture on a sheet as it is now, if it is on show. */
@@ -378,7 +430,9 @@ export class RollScene {
       // From here it is placed in the world, not on the roll.
       this.scene.add(this.draw(index).mesh);
     });
-    if (this.paper.first >= this.layouts.length) this.events.onEmpty(true);
+    if (this.paper.first < this.layouts.length) return;
+    this.events.onEmpty(true);
+    void this.prepareWinding();
   }
 
   private land(index: number): void {
@@ -442,7 +496,7 @@ export class RollScene {
   private onWheel(event: WheelEvent): void {
     if (event.ctrlKey) return;
     event.preventDefault();
-    if (this.openSheet !== null || this.hand) return;
+    if (this.openSheet !== null || this.hand || this.winding) return;
     const pixels = event.deltaMode === 0 ? event.deltaY : event.deltaY * 30;
     if (pixels === 0) return;
     this.wheelSign ||= Math.sign(pixels);
@@ -454,7 +508,7 @@ export class RollScene {
   }
 
   private onDown(event: PointerEvent): void {
-    if (this.hand || this.openSheet !== null || event.button !== 0) return;
+    if (this.hand || this.openSheet !== null || this.winding || event.button !== 0) return;
     const point = this.pick(event.clientX, event.clientY);
     if (!point) return;
     this.canvas.setPointerCapture(event.pointerId);
@@ -565,10 +619,11 @@ export class RollScene {
       this.tearIfStrained(hand, this.onPaperPlane(hand.x, hand.y));
     }
     paper.step(feed.fed, this.radius);
+    this.spinner.rotation.x += (feed.speed / this.radius) * STEP_SECONDS;
   }
 
   private get radius(): number {
-    return rollRadius(this.feed.fed, this.total);
+    return this.winding?.winding.radius ?? rollRadius(this.feed.fed, this.total);
   }
 
   private frame(now: number): void {
@@ -577,7 +632,8 @@ export class RollScene {
     this.lastFrame = now;
     if (this.paused) return;
 
-    this.owed = Math.min(this.owed + elapsed, STEP_SECONDS * MAX_STEPS_PER_FRAME);
+    if (this.winding) this.wind(elapsed);
+    else this.owed = Math.min(this.owed + elapsed, STEP_SECONDS * MAX_STEPS_PER_FRAME);
     while (this.owed >= STEP_SECONDS) {
       this.step();
       this.owed -= STEP_SECONDS;
@@ -591,10 +647,10 @@ export class RollScene {
 
   private placeRoll(): void {
     const { radius } = this;
-    const empty = this.paper.first >= this.layouts.length;
+    const bare = this.winding ? !this.winding.winding.covered : this.paper.first >= this.layouts.length;
     const inside = Math.max(CORE_RADIUS + 0.002, radius - 0.014);
-    this.body.visible = !empty;
-    this.end.visible = !empty;
+    this.body.visible = !bare;
+    this.end.visible = !bare;
     this.body.scale.set(inside, 1, inside);
     this.occlusion.scale.set(1.9, 0.42 + radius * 3, 1);
     const ring = this.end.geometry.getAttribute('position') as BufferAttribute;
@@ -609,7 +665,6 @@ export class RollScene {
     }
     ring.needsUpdate = true;
     uv.needsUpdate = true;
-    this.spinner.rotation.x += (this.feed.speed / radius) * STEP_SECONDS;
   }
 
   private placeSheets(now: number): void {
@@ -642,8 +697,7 @@ export class RollScene {
     let drawn = this.drawn.get(index);
     if (!drawn) {
       const { rows, layout } = this.paper.sheets[index]!;
-      const number = `${String(index + 1).padStart(2, '0')} / ${this.projects.length}`;
-      const print = new Print(this.projects[index]!, layout, number, this.renderer.capabilities.getMaxAnisotropy());
+      const print = new Print(this.projects[index]!, layout, this.renderer.capabilities.getMaxAnisotropy());
       const mesh = new Mesh(sheetGeometry(rows, layout), this.surfaces.paper(print.texture, layout));
       mesh.castShadow = true;
       mesh.receiveShadow = true;

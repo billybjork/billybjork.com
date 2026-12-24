@@ -6,6 +6,7 @@ import { Feed, ripsFromLeft, tears } from '../../static/ts/roll/feed';
 import { Journey } from '../../static/ts/roll/journey';
 import { layoutSheets, leastFed, presentedAt, rollRadius } from '../../static/ts/roll/layout';
 import { COLUMNS, Paper, STEP_SECONDS } from '../../static/ts/roll/paper';
+import { Winding, woundSheets } from '../../static/ts/roll/winding';
 
 const sheets = layoutSheets([16 / 9, 9 / 16, 4 / 3, 16 / 9]);
 const last = sheets[sheets.length - 1]!;
@@ -194,6 +195,52 @@ describe('a sheet on its way to the stack', () => {
       last = left;
     }
     expect(last).toBeLessThan(1e-3);
+  });
+});
+
+describe('winding the torn sheets back on', () => {
+  const lying = { foot: new Vector3(-1.2, -1.6, -0.5), right: new Vector3(0.3, 0, 0), up: new Vector3(0, 0.25, 0) };
+  const strip = layoutSheets(Array.from({ length: 30 }, () => 16 / 9));
+  const length = strip[29]!.offset + strip[29]!.height;
+  const wind = () => {
+    const paper = new Paper(strip, () => {});
+    const winding = new Winding(woundSheets(30).map((index) => paper.sheets[index]!), length, lying);
+    return { paper, winding };
+  };
+
+  it('only ever takes paper in, and thickens, as the stack goes down to nothing', () => {
+    const { winding } = wind();
+    const seen = [[winding.fed, -winding.radius, winding.left]];
+    while (!winding.done) {
+      winding.advance(1 / 60, lying);
+      seen.push([winding.fed, -winding.radius, winding.left]);
+    }
+    seen.slice(1).forEach((now, i) => now.forEach((value, k) => expect(value).toBeLessThanOrEqual(seen[i]![k]! + 1e-9)));
+    expect(winding.left).toBe(0);
+  });
+
+  it('leaves the first sheets hanging for the cloth to take over without a jump', () => {
+    const { paper, winding } = wind();
+    while (!winding.done) winding.advance(1 / 60, lying);
+    expect(winding.radius).toBeCloseTo(rollRadius(winding.fed, length));
+    expect(lowest(paper.sheets[0]!.at)).toBeCloseTo(-winding.fed);
+    const feed = new Feed();
+    Object.assign(feed, { fed: winding.fed, speed: winding.speed });
+    const rest = presentedAt(strip[0]!, length);
+    feed.easeTo(rest, winding.stiffness);
+    for (let t = 0; t < 2; t += STEP_SECONDS) {
+      const before = paper.sheets[0]!.at.slice();
+      feed.step(STEP_SECONDS, leastFed(strip, 0, length), length);
+      paper.step(feed.fed, rollRadius(feed.fed, length));
+      expect(feed.fed).toBeGreaterThan(rest - 0.02);
+      expect(Math.max(...before.map((value, i) => Math.abs(value - paper.sheets[0]!.at[i]!)))).toBeLessThan(0.2);
+    }
+    expect(feed.fed).toBeCloseTo(rest, 2);
+  });
+
+  it('shows a short roll whole, and only the two ends of a long one', () => {
+    expect(woundSheets(3)).toEqual([0, 1, 2]);
+    expect(woundSheets(68)).toEqual([0, 1, 2, 3, 4, 5, 63, 64, 65, 66, 67]);
   });
 });
 

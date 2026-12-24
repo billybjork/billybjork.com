@@ -13,7 +13,6 @@ import { Tray } from './tray';
 
 /** The words follow the sheet in, and are there when it lands. */
 const READ_DELAY_MS = 480;
-const REWIND_MS = 480;
 
 function readProjects(links: HTMLAnchorElement[]): Project[] {
   return links.map((link) => {
@@ -53,7 +52,9 @@ function start(page: HTMLElement): void {
     onOpen: (index) => void openProject(index, true),
     onPressed: (index) => detail.loader.prefetch(projects[index]!.slug, projects[index]!.hlsUrl),
     onEmpty: (empty) => {
-      find('.roll-empty').hidden = !empty;
+      const words = find('.roll-empty');
+      if (empty) words.hidden = false;
+      else words.animate({ opacity: 0 }, { duration: 180 }).onfinish = () => { words.hidden = true; };
     },
     onLetGo: (index) => stack.receive(index),
   });
@@ -129,22 +130,12 @@ function start(page: HTMLElement): void {
     };
   }
 
-  /** The torn sheets go back up to the roll, and it hangs whole again. */
+  /** The torn sheets wind back on the roll, and it hangs whole again. */
   async function rewind(): Promise<void> {
     if (busy) return;
     busy = true;
     scene.landAll();
-    if (!pile.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const box = pile.getBoundingClientRect();
-      const x = window.innerWidth / 2 - (box.left + box.width / 2);
-      const y = window.innerHeight * 0.2 - (box.top + box.height / 2);
-      await pile.animate(
-        { transform: ['none', `translate(${x}px, ${y}px) scale(0.5) rotate(-200deg)`], opacity: [1, 1, 0] },
-        { duration: REWIND_MS, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' }
-      ).finished;
-    }
-    stack.clear();
-    scene.reset();
+    await scene.rewind(stack.unstack());
     busy = false;
     followUrl();
   }
@@ -230,6 +221,7 @@ function start(page: HTMLElement): void {
   });
 
   pile.addEventListener('click', () => {
+    if (busy) return;
     scene.landAll();
     tray.spread(stack.torn);
   });

@@ -15,7 +15,7 @@ const MAX_MOVE_PER_STEP = 0.12;
 /** Each turn lies this much further in per radian, so the outer layer covers the one below it. */
 export const SPIRAL = 0.003;
 /** Past this angle paper on the roll is out of sight. */
-const WOUND_OUT_OF_SIGHT = 3.8;
+export const WOUND_OUT_OF_SIGHT = 3.8;
 /** Deep enough to be inside the roll, which is blank. */
 const BURIED = 0.03;
 /** A rip runs on by itself this fast, and faster the harder the hand pulls. */
@@ -198,17 +198,7 @@ export class Paper {
   }
 
   private place(sheet: Sheet, row: number, fed: number, radius: number): void {
-    const up = sheet.layout.offset + (sheet.layout.height * row) / (sheet.rows - 1) - fed;
-    const angle = Math.max(0, up / radius);
-    const r = radius - SPIRAL * angle - (angle > WOUND_OUT_OF_SIGHT ? BURIED : 0);
-    const y = up < 0 ? up : r * Math.sin(angle);
-    const z = up < 0 ? radius : r * Math.cos(angle);
-    for (let column = 0; column < COLUMNS; column += 1) {
-      const i = (row * COLUMNS + column) * 3;
-      sheet.at[i] = column / (COLUMNS - 1) - 0.5;
-      sheet.at[i + 1] = y;
-      sheet.at[i + 2] = z;
-    }
+    placeOnRoll(sheet.at, row, sheet.layout.offset + (sheet.layout.height * row) / (sheet.rows - 1) - fed, radius);
   }
 
   private move(sheet: Sheet, fed: number, radius: number): void {
@@ -416,6 +406,20 @@ export class Paper {
     this.first = rip.sheet + 1;
     this.rip = null;
     this.onTorn(torn);
+  }
+}
+
+/** Lays a row where it goes with this much paper between it and the front of the roll: wound on, or below 0 hanging straight. */
+export function placeOnRoll(at: Float32Array, row: number, up: number, radius: number): void {
+  const angle = Math.max(0, up / radius);
+  const r = radius - SPIRAL * angle - (angle > WOUND_OUT_OF_SIGHT ? BURIED : 0);
+  const y = up < 0 ? up : r * Math.sin(angle);
+  const z = up < 0 ? radius : r * Math.cos(angle);
+  for (let column = 0; column < COLUMNS; column += 1) {
+    const i = (row * COLUMNS + column) * 3;
+    at[i] = column / (COLUMNS - 1) - 0.5;
+    at[i + 1] = y;
+    at[i + 2] = z;
   }
 }
 
