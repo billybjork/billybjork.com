@@ -29,6 +29,12 @@ class PageViewTests(unittest.TestCase):
                 app.client.get(OPEN, headers={"user-agent": agent})
             self.assertEqual(_views(app), [])
 
+    def test_an_editor_does_not_count(self) -> None:
+        with managed_test_app(record_views=True) as app:
+            app.login()
+            app.client.get(OPEN, headers=BROWSER)
+            self.assertEqual(_views(app), [])
+
     def test_the_editor_sees_views_and_visitors_of_that_project_only(self) -> None:
         with managed_test_app(record_views=True) as app:
             for address in ("1.1.1.1", "1.1.1.1", "2.2.2.2"):

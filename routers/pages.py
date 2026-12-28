@@ -60,9 +60,12 @@ async def _stats(request: Request, slug: str) -> dict | None:
 
 
 def _count_view(request: Request, slug: str) -> None:
+    """Visitors only: neither bots nor whoever may edit the site."""
     settings = request.app.state.settings
     secret = settings.auth.cookie_secret
-    if not settings.record_views or not secret or is_bot(request.headers.get("user-agent")):
+    if not settings.record_views or not secret:
+        return
+    if is_edit_mode(request) or is_bot(request.headers.get("user-agent")):
         return
     try:
         record_view(slug, client_ip(request), secret)
