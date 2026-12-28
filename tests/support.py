@@ -139,6 +139,8 @@ def managed_test_app(
         "AWS_SECRET_ACCESS_KEY": "",
         "MODAL_TOKEN_ID": "",
         "MODAL_TOKEN_SECRET": "",
+        "CLOUDFLARE_ZONE_ID": "",
+        "CLOUDFLARE_PURGE_TOKEN": "",
         "OBJECT_STORAGE_BUCKET": "bucket",
         "OBJECT_STORAGE_PUBLIC_BASE_URL": PUBLIC_BASE_URL,
         "OBJECT_STORAGE_LEGACY_PUBLIC_BASE_URLS": "",

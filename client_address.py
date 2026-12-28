@@ -39,4 +39,6 @@ def is_local_client(request: Request) -> bool:
 
 
 def client_ip(request: Request) -> str:
-    return _forwarded_for(request) or (request.client.host if request.client else "unknown")
+    # Behind Cloudflare the connection comes from its server; it names the visitor in a header of its own.
+    visitor = request.headers.get("cf-connecting-ip", "").strip()
+    return visitor or _forwarded_for(request) or (request.client.host if request.client else "unknown")

@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR
 
+import edge_cache
 from cms import sync as content_sync
 from cms.paths import set_content_paths
 from cms.site_settings import load_site_settings
@@ -34,6 +35,7 @@ async def app_lifespan(app: FastAPI):
     except Exception:
         logger.exception("Startup object-storage content sync failed (using local files)")
 
+    edge_cache.version_started()
     cleanup_task = asyncio.create_task(hero_sessions.run_cleanup_loop())
     try:
         yield

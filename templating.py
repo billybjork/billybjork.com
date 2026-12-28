@@ -19,18 +19,24 @@ def _digest(file: Path, _mtime_ns: int) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()[:12]
 
 
+def file_version(file: Path) -> str | None:
+    """The version a page asks for the file by; None when there is no such file."""
+    version = os.getenv("STATIC_VERSION", "").strip()
+    if version:
+        return version
+    try:
+        return _digest(file, file.stat().st_mtime_ns)
+    except (FileNotFoundError, IsADirectoryError):
+        return None
+
+
 def versioned_url(url: str, file: Path) -> str:
     """
     The URL with a `?v=` cache-buster, since /static is served immutable. It comes from the
     content, so a deploy that leaves a file as it was leaves it in visitors' caches.
     """
-    version = os.getenv("STATIC_VERSION", "").strip()
-    if not version:
-        try:
-            version = _digest(file, file.stat().st_mtime_ns)
-        except FileNotFoundError:
-            return url
-    return f"{url}?v={version}"
+    version = file_version(file)
+    return f"{url}?v={version}" if version else url
 
 
 @lru_cache(maxsize=8)

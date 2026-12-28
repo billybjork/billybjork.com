@@ -9,11 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each layer may import itself and anything to its right.
 LAYERS = [
     {"main"},
-    {"routers", "middleware"},
+    {"routers", "middleware", "static_files"},
     {"edit_auth", "analytics", "templating", "client_address"},
     {"media"},
     {"cms"},
-    {"media.keys", "media.sprite_format", "media.rgbd_format", "object_storage", "config"},
+    {"media.keys", "media.sprite_format", "media.rgbd_format", "object_storage", "config", "edge_cache"},
 ]
 
 

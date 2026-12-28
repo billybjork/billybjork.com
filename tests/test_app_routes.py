@@ -250,6 +250,7 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             public = app.client.get("/")
             self.assertEqual(public.headers["cache-control"], "public, max-age=300, stale-while-revalidate=86400")
             self.assertIn("Cookie", public.headers["vary"])
+            self.assertEqual(public.headers["cache-tag"], "content")
 
             app.login()
             for path in ("/", "/me", "/sample-project", "/secret-draft", "/secret-draft?_partial=1"):

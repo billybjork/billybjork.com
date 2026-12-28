@@ -3,6 +3,7 @@ from __future__ import annotations
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from client_address import peer_is_loopback
+from edge_cache import CONTENT_TAG
 from edit_auth import is_edit_mode
 
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -38,4 +39,5 @@ class CacheControlMiddleware(BaseHTTPMiddleware):
                 # Logging in must not reuse the logged-out copy of a page.
                 response.headers["Cache-Control"] = PAGE_CACHE_CONTROL
                 response.headers.add_vary_header("Cookie")
+                response.headers["Cache-Tag"] = CONTENT_TAG
         return response

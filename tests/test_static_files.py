@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from static_files import CompressedStaticFiles
+from templating import file_version
 
 
 class CompressedStaticFilesTests(unittest.TestCase):
@@ -16,6 +17,7 @@ class CompressedStaticFilesTests(unittest.TestCase):
         (root / "both.js").write_text("plain")
         (root / "both.js.br").write_bytes(b"compressed")
         (root / "plain.css").write_text("plain")
+        self.root = root
         app = FastAPI()
         app.mount("/static", CompressedStaticFiles(directory=root))
         self.client = TestClient(app)
@@ -37,6 +39,14 @@ class CompressedStaticFilesTests(unittest.TestCase):
             self.assertEqual((status, body), (200, b"plain"))
             self.assertNotIn("content-encoding", headers)
         self.assertEqual(self._get("missing.js", "br")[0], 404)
+
+    def test_a_file_asked_for_by_another_versions_hash_is_not_kept(self) -> None:
+        current = file_version(self.root / "both.js")
+        self.assertNotIn("cache-control", self._get(f"both.js?v={current}", "br")[1])
+        self.assertNotIn("cache-control", self._get("both.js", "br")[1])
+        for accepts in ("br", "gzip"):
+            status, headers, _ = self._get("both.js?v=000000000000", accepts)
+            self.assertEqual((status, headers["cache-control"]), (200, "no-store"))
 
 
 if __name__ == "__main__":

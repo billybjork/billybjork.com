@@ -9,6 +9,7 @@ from pathlib import Path
 
 import yaml
 
+import edge_cache
 from cms import sync
 from object_storage import is_object_storage_configured, rewrite_public_urls_in_text
 
@@ -77,6 +78,7 @@ def write_document(path: Path, frontmatter: dict, markdown_content: str) -> bool
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"---\n{frontmatter_text}---\n\n{markdown_content}", encoding="utf-8")
     _cache.pop(path, None)
+    edge_cache.content_changed()
     return sync.sync_to_object_storage(path) or not is_object_storage_configured()
 
 
@@ -89,6 +91,7 @@ def archive_document(path: Path) -> None:
 def remove_document(path: Path) -> None:
     path.unlink()
     _cache.pop(path, None)
+    edge_cache.content_changed()
     sync.delete_from_object_storage(path)
 
 
