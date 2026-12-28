@@ -11,9 +11,10 @@ import hashlib
 import hmac
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from object_storage import create_empty_object, list_keys
+from object_storage import create_empty_object, delete_object, list_keys
 
 VIEWS_PREFIX = "views/"
 
@@ -40,6 +41,18 @@ def visitor_hash(ip: str, day: str, secret: str) -> str:
 def record_view(slug: str, ip: str, secret: str) -> None:
     day = datetime.now(timezone.utc).date().isoformat()
     create_empty_object(f"{VIEWS_PREFIX}{slug}/{day}/{visitor_hash(ip, day, secret)}-{secrets.token_hex(8)}")
+
+
+def move_views(slug: str, new_slug: str) -> None:
+    """
+    A renamed project keeps its views. Each keeps its own name, so none is counted twice, and the
+    old ones go only once every new one is stored.
+    """
+    old_prefix, new_prefix = f"{VIEWS_PREFIX}{slug}/", f"{VIEWS_PREFIX}{new_slug}/"
+    old_keys = list(list_keys(old_prefix))
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        list(pool.map(create_empty_object, [new_prefix + key.removeprefix(old_prefix) for key in old_keys]))
+        list(pool.map(delete_object, old_keys))
 
 
 def get_project_stats(slug: str) -> dict:

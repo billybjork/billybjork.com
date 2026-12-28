@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from analytics import move_views
 from cms.about import load_about, save_about
 from cms.assets import cleanup_hero_folders, cleanup_orphans
 from cms.documents import ArchiveFailed
@@ -156,6 +157,10 @@ def _apply_project_save(data: dict[str, Any]):
             synced = rename_project(original_slug, slug, frontmatter, markdown_content)
         except ArchiveFailed:
             raise _archive_failed(original_slug)
+        try:
+            move_views(original_slug, slug)
+        except Exception:
+            logger.exception("Failed to move the views of %s to %s", original_slug, slug)
     else:
         synced = save_project(slug, frontmatter, markdown_content)
 
