@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parent
-DEFAULT_ANALYTICS_DB = SRC_DIR / "data" / "analytics.db"
 CONTENT_SYNC_POLICIES = {"off", "always", "guarded"}
 
 
@@ -59,13 +58,19 @@ class AuthSettings:
 @dataclass(frozen=True)
 class AppSettings:
     content_paths: ContentPaths = DEFAULT_CONTENT_PATHS
-    analytics_db_path: Path = DEFAULT_ANALYTICS_DB
     auth: AuthSettings = field(default_factory=AuthSettings)
     startup_content_sync_policy: str = "off"
+    # Only production counts views: a local server may hold the same bucket's credentials.
+    record_views: bool = False
 
     @classmethod
     def from_env(cls) -> "AppSettings":
         policy = (_env("CONTENT_STARTUP_SYNC_POLICY") or "always").lower()
         if policy not in CONTENT_SYNC_POLICIES:
             raise ValueError(f"Unknown CONTENT_STARTUP_SYNC_POLICY: {policy!r}")
-        return cls(auth=AuthSettings.from_env(), startup_content_sync_policy=policy)
+        return cls(
+            auth=AuthSettings.from_env(),
+            startup_content_sync_policy=policy,
+            # Railway sets this in every container.
+            record_views=_env("RAILWAY_ENVIRONMENT_NAME") == "production",
+        )

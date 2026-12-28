@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from analytics import get_project_stats, record_view
+from analytics import get_project_stats, is_bot, record_view
 from client_address import client_ip
 from cms.about import load_about
 from cms.projects import ProjectCard, ProjectInfo, load_all_projects, load_project
@@ -57,6 +57,17 @@ async def _stats(request: Request, slug: str) -> dict | None:
     except Exception:
         logger.warning("Failed to load analytics for %s", slug, exc_info=True)
         return None
+
+
+def _count_view(request: Request, slug: str) -> None:
+    settings = request.app.state.settings
+    secret = settings.auth.cookie_secret
+    if not settings.record_views or not secret or is_bot(request.headers.get("user-agent")):
+        return
+    try:
+        record_view(slug, client_ip(request), secret)
+    except Exception:
+        logger.warning("Failed to count a view of %s", slug, exc_info=True)
 
 
 def _homepage(request: Request, context: dict) -> HTMLResponse:
@@ -132,13 +143,7 @@ async def read_project(
     # entry, always fetches it, so counting full pages too would double-count.
     # A `_prefetch` is only a pointer passing over a card.
     if request.query_params.get("_prefetch") != "1":
-        background_tasks.add_task(
-            record_view,
-            project_slug,
-            client_ip(request),
-            request.headers.get("user-agent"),
-            request.headers.get("referer"),
-        )
+        background_tasks.add_task(_count_view, request, project_slug)
 
     return templates.TemplateResponse(
         request, "project_details.html", {"project": project, "analytics": await _stats(request, project_slug)}

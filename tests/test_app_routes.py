@@ -3,7 +3,6 @@ import unittest
 
 from bs4 import BeautifulSoup
 
-from analytics import get_project_stats
 from tests.support import managed_test_app
 
 
@@ -168,19 +167,6 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             response = app.client.get("/me")
             self.assertEqual(response.status_code, 200)
             self.assertIn("About integration body", response.text)
-
-    def test_opening_a_project_counts_a_view_and_prefetching_it_does_not(self) -> None:
-        with managed_test_app() as app:
-            def views() -> int:
-                return get_project_stats("sample-project")["total_views"]
-
-            prefetched = app.client.get("/sample-project?_partial=1&_prefetch=1")
-            self.assertIn("Seed project body", prefetched.text)
-            self.assertEqual(views(), 0)
-            app.client.get("/sample-project")
-            self.assertEqual(views(), 0)
-            app.client.get("/sample-project?_partial=1")
-            self.assertEqual(views(), 1)
 
     def test_only_a_project_without_a_cloud_shows_its_poster_to_a_browser_running_script(self) -> None:
         with managed_test_app() as app:

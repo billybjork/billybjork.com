@@ -43,6 +43,8 @@ class FakeObjectStorage:
         }
 
     def put_object(self, Bucket, Key, Body, ContentType=None) -> None:
+        if Key.startswith(self.failing_upload_prefixes):
+            raise ClientError({"Error": {"Code": "SlowDown"}}, "upload")
         self.put(Key, Body, ContentType)
 
     def delete_object(self, Bucket, Key) -> None:
@@ -127,6 +129,7 @@ def _seed_content_root(content_root: Path) -> None:
 def managed_test_app(
     startup_content_sync_policy: str = "off",
     storage_configured: bool = True,
+    record_views: bool = False,
 ) -> Iterator[TestAppHarness]:
     storage = FakeObjectStorage()
     environment = {
@@ -152,13 +155,13 @@ def managed_test_app(
         app = create_app(
             AppSettings(
                 content_paths=ContentPaths.from_root(content_root),
-                analytics_db_path=root / "data" / "analytics.db",
                 auth=AuthSettings(
                     edit_token=EDIT_TOKEN,
                     cookie_secret="cookie-secret",
                     localhost_bypass_enabled=False,
                 ),
                 startup_content_sync_policy=startup_content_sync_policy,
+                record_views=record_views,
             )
         )
         with TestClient(app) as client:

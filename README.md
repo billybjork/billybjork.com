@@ -10,7 +10,7 @@ Imports point down this list; `tests/test_architecture.py` enforces it.
 | --- | --- |
 | `main.py` | `create_app()`: wiring, startup, error pages |
 | `routers/` | HTTP: `pages` (public site), `media` (`/media/*`), `feed`, `auth`, `admin` (content APIs), `admin_media` (upload and video APIs), `valentine` |
-| `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py`, `static_files.py` | Who may edit, who is asking, page-view stats, Jinja setup (with each page's CSS inline), `/static` in brotli |
+| `edit_auth.py`, `client_address.py`, `analytics.py`, `templating.py`, `static_files.py` | Who may edit, who is asking, page views (one empty object each, under `views/` in the bucket), Jinja setup (with each page's CSS inline), `/static` in brotli |
 | `middleware/` | Cache and security headers, proxy scheme |
 | `media/` | `image`, `video` (ffmpeg), `hero_sessions` (the hero video workflow), `uploads` (dedupe) |
 | `cms/` | Content on disk: `projects`, `about`, `site_settings`, `documents` (frontmatter files), `markdown` (rendering), `sync` (to and from object storage), `assets` (registry and orphan cleanup), `paths` |

@@ -224,6 +224,10 @@ def upload_file(
     return public_asset_url(key)
 
 
+def create_empty_object(key: str) -> None:
+    get_object_storage_client().put_object(Bucket=get_bucket_name(), Key=key, Body=b"")
+
+
 def delete_object(key: str) -> bool:
     try:
         get_object_storage_client().delete_object(Bucket=get_bucket_name(), Key=key)
