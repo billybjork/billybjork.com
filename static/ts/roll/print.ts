@@ -69,7 +69,9 @@ export class Print {
   constructor(
     private readonly project: Project,
     private readonly layout: SheetLayout,
-    anisotropy: number
+    anisotropy: number,
+    /** Something new is on it, or can now be drawn. */
+    private readonly onChange: () => void
   ) {
     const canvas = document.createElement('canvas');
     canvas.width = WIDTH;
@@ -82,7 +84,7 @@ export class Print {
     const type = document.fonts.load('600 60px "Roboto Slab"').then(() => {
       if (this.disposed) return;
       this.drawCaption();
-      this.texture.needsUpdate = true;
+      this.changed();
     });
     this.ready = Promise.allSettled([type, this.loadPoster()]);
   }
@@ -109,7 +111,7 @@ export class Print {
     if (lent === this.lent) return;
     this.lent = lent;
     this.lines.forEach((line) => this.drawLine(line, lent));
-    this.texture.needsUpdate = true;
+    this.changed();
   }
 
   /** The picture as it is now. */
@@ -130,6 +132,11 @@ export class Print {
   carry(image: HTMLCanvasElement, seconds: number): void {
     this.carried = { image, since: seconds };
     this.settle(seconds);
+  }
+
+  /** Milliseconds until its clip is on its next frame, or null if it has none yet. */
+  untilNextFrame(seconds: number): number | null {
+    return this.frames && (1000 * (1 - ((seconds * FPS) % 1))) / FPS;
   }
 
   /** Moves a carried frame along. */
@@ -178,8 +185,12 @@ export class Print {
       const response = await fetch(moving.url);
       if (!response.ok) return;
       const bitmap = await createImageBitmap(await response.blob());
-      if (this.disposed) bitmap.close();
-      else this.frames = bitmap;
+      if (this.disposed) {
+        bitmap.close();
+        return;
+      }
+      this.frames = bitmap;
+      this.onChange();
     } catch {
       // It stays a still picture.
     }
@@ -215,7 +226,12 @@ export class Print {
       source, x, y, width, height,
       picture.x * WIDTH, picture.y * WIDTH, picture.width * WIDTH, picture.height * WIDTH
     );
+    this.changed();
+  }
+
+  private changed(): void {
     this.texture.needsUpdate = true;
+    this.onChange();
   }
 
   private drawPaper(): void {

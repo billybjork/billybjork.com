@@ -1,6 +1,7 @@
 import {
   CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace,
 } from 'three';
+import { breathe } from '../core/breathe';
 import { CORE_RADIUS } from './layout';
 
 /** Sheet widths one repeat of each surface covers. */
@@ -12,9 +13,15 @@ export const END_REACH = 0.38;
 
 const unpainted: (() => void)[] = [];
 
-/** Fills in every texture made so far. They are made blank, so that shaders can compile for them while this runs. */
-export function paintTextures(): void {
-  unpainted.splice(0).forEach((paint) => paint());
+/**
+ * Fills in every texture made so far. They are made blank, so that shaders can compile for them while this runs,
+ * and must not be drawn with until it is done. It lets the page answer a hand between one step and the next.
+ */
+export async function paintTextures(): Promise<void> {
+  for (const paint of unpainted.splice(0)) {
+    paint();
+    await breathe();
+  }
 }
 
 type Height = (x: number, y: number) => number;
@@ -81,11 +88,8 @@ function writeRelief(data: Uint8Array, heights: Float32Array, tone: Float32Array
 
 function reliefTexture(size: number, shape: (heights: Float32Array, tone: Float32Array) => void): DataTexture {
   const data = new Uint8Array(size * size * 4);
-  unpainted.push(() => {
-    const heights = new Float32Array(size * size), tone = new Float32Array(size * size);
-    shape(heights, tone);
-    writeRelief(data, heights, tone, size);
-  });
+  const heights = new Float32Array(size * size), tone = new Float32Array(size * size);
+  unpainted.push(() => shape(heights, tone), () => writeRelief(data, heights, tone, size));
   const texture = new DataTexture(data, size, size, RGBAFormat);
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;

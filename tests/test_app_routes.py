@@ -29,6 +29,13 @@ class AppRoutesIntegrationTests(unittest.TestCase):
             self.assertEqual(authorized.status_code, 200)
             self.assertEqual(authorized.json()["slug"], "sample-project")
 
+    def test_crawlers_are_told_they_may_read_the_site(self) -> None:
+        with managed_test_app() as app:
+            robots = app.client.get("/robots.txt")
+            self.assertEqual(robots.status_code, 200)
+            self.assertTrue(robots.headers["content-type"].startswith("text/plain"))
+            self.assertIn("User-agent: *", robots.text)
+
     def test_create_project_and_duplicate_slug_handling(self) -> None:
         with managed_test_app() as app:
             app.login()

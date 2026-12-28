@@ -2,6 +2,7 @@ import {
   BufferAttribute, CylinderGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap,
   PerspectiveCamera, PlaneGeometry, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry,
 } from 'three';
+import { breathe } from '../core/breathe';
 import { watchReducedMotion } from '../core/reduced-motion';
 import { DRAWN_COLUMNS, drape, drawnRows, sheetGeometry, smooth } from './drape';
 import { Feed, ripsFromLeft, tears } from './feed';
@@ -12,6 +13,7 @@ import { Surfaces, type PaperMaterial } from './materials';
 import { COLUMNS, Paper, STEP_SECONDS, type Sheet } from './paper';
 import type { Point, Quad } from './caption';
 import { PAPER, Print, type Line, type Project } from './print';
+import { drawsInSoftware } from './software';
 import type { Arrival } from './stack';
 import { END_REACH, layersTexture, occlusionTexture, paintTextures, PLASTER_TILE } from './textures';
 import { Winding, woundSheets, type Lying } from './winding';
@@ -22,12 +24,16 @@ const WALL = -0.62;
 /** From the canvas top to the roll, clear of the page header. */
 const HEADER_PIXELS = 112;
 const MAX_STEPS_PER_FRAME = 5;
+const MOST_SETTLING_STEPS = 480;
+const STEPS_PER_TASK = 10;
 /** The roll is heavy: a mouse faster than this leaves it behind, and the paper takes the strain. */
 const HELD_SPEED = 1.2;
 /** A sheet in the hand comes this far toward the viewer, over whatever hangs. */
 const HAND_LIFT = { attached: 0.06, torn: 0.24 };
 const CLICK_PIXELS = 7;
 const REST_MS = 320;
+/** In sheet widths, and in sheet widths a second. Neither can be seen. */
+const STILL_FEED = 1e-4;
 const FLY_MS = 760;
 const PRINTS_KEPT = 12;
 /** In sheet widths a second. */
@@ -141,6 +147,8 @@ export class RollScene {
   private flying: PaperMaterial | null = null;
   /** The room and the first sheets can be drawn. */
   private readonly drawable: Promise<unknown>;
+  private readonly painted: Promise<void>;
+  private isPainted = false;
   private hand: Hand | null = null;
   /** The sheet the last press ended on without pulling it. */
   private pressed: number | null = null;
@@ -149,7 +157,15 @@ export class RollScene {
   private winding: { winding: Winding; stack: Unstacking; done: () => void } | null = null;
   private openSheet: number | null = null;
   private paused = true;
+  /** The next frame, as a timer or an animation frame, if there is to be one. */
+  private nextFrame: { cancel: () => void; soon: boolean } | null = null;
+  /** Something other than the paper and its pictures changed since the last frame was drawn. */
+  private stale = true;
+  /** So did a picture. */
+  private reprinted = false;
+  /** Asked for, or all that a browser with no graphics hardware can do. */
   private reducedMotion = false;
+  private readonly unaided: boolean;
   /** Which way the wheel unrolls. The first turn decides: at the start there is nothing to wind back. */
   private wheelSign = 0;
   private restlessUntil = 0;
@@ -173,9 +189,10 @@ export class RollScene {
     this.paper = new Paper(this.layouts, (torn) => this.torn(torn));
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.unaided = drawsInSoftware(this.renderer.getContext());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(this.unaided ? 1 : Math.min(2, window.devicePixelRatio || 1));
 
     this.surfaces = new Surfaces(this.renderer.capabilities.getMaxAnisotropy());
     this.scene.environment = roomLight(this.renderer);
@@ -217,20 +234,24 @@ export class RollScene {
     this.scene.add(this.roll, this.wall, this.occlusion, this.veil, this.light, this.light.target);
 
     watchReducedMotion((reduced) => {
-      this.reducedMotion = reduced;
+      this.reducedMotion = reduced || this.unaided;
+      this.wake();
     });
     this.resize();
     this.listen();
     this.unrollFirst();
     if (opening === null) this.firstSheets.forEach((index) => this.draw(index));
     // The graphics driver works on the shaders while the textures are painted.
-    this.drawable = this.renderer.compileAsync(this.scene, this.camera).then(() => {
+    const compiled = this.renderer.compileAsync(this.scene, this.camera);
+    this.painted = paintTextures().then(() => {
+      this.isPainted = true;
+      this.wake();
+    });
+    this.drawable = Promise.all([compiled, this.painted]).then(() => {
       // Unseen, but it leaves the first frame that is seen little to do beyond its pictures.
       if (this.paused) this.drawAll(performance.now());
     });
-    paintTextures();
     if (opening !== null) this.hangBehind(opening);
-    requestAnimationFrame((now) => this.frame(now));
   }
 
   private get firstSheets(): number[] {
@@ -239,14 +260,29 @@ export class RollScene {
 
   /** Starts the roll turning, once its first sheets are printed. By the time this resolves it has been drawn. */
   async hang(): Promise<void> {
+    await this.painted;
     if (this.openSheet === null) {
+      if (this.reducedMotion) await this.settle();
       const prints = this.firstSheets.map((index) => this.draw(index).print.ready);
       await Promise.race([Promise.all([this.drawable, ...prints]), new Promise((resolve) => setTimeout(resolve, PICTURES_MS))]);
-      this.restlessUntil = performance.now() + 900;
-      this.paused = false;
+      // A project opened meanwhile has started it, and pauses it once it covers it.
+      if (this.openSheet === null) {
+        if (!this.reducedMotion) this.restlessUntil = performance.now() + 900;
+        this.paused = false;
+        this.wake();
+      }
     }
     for (let drawn = 0; drawn < 2; drawn += 1) await new Promise(requestAnimationFrame);
     void this.prepareFlight();
+  }
+
+  /** Lets the paper come to rest unseen. */
+  private async settle(): Promise<void> {
+    this.restlessUntil = Infinity;
+    for (let steps = 0; steps < MOST_SETTLING_STEPS && !this.paper.still; steps += 1) {
+      this.step();
+      if (steps % STEPS_PER_TASK === STEPS_PER_TASK - 1) await breathe();
+    }
   }
 
   /** The canvas now starts this far above the window: see `rise`. The view through the window stays the same. */
@@ -274,14 +310,18 @@ export class RollScene {
     if (!sheet || index < this.paper.first || this.winding) return;
     this.feed.easeTo(presentedAt(sheet, this.total));
     this.restlessUntil = performance.now() + REST_MS;
+    this.wake();
   }
 
   tearCurrent(): void {
-    if (!this.winding) this.paper.tear(this.current, true);
+    if (this.winding) return;
+    this.paper.tear(this.current, true);
+    this.wake();
   }
 
   /** The roll is full again. The torn sheets wind back on it from the stack, or with reduced motion are just there. */
   rewind(stack: Unstacking): Promise<void> {
+    this.wake();
     this.landAll();
     if (this.hand) this.hand.strip = [];
     this.drawn.forEach(({ mesh }) => this.roll.add(mesh));
@@ -345,6 +385,7 @@ export class RollScene {
     index: number, target: DOMRect, opening: boolean, follow: Follow | null = null, carried: HTMLCanvasElement | null = null
   ): Promise<boolean> {
     this.paused = false;
+    this.wake();
     this.openSheet = index;
     const sheet = this.paper.sheets[index]!;
     if (this.reducedMotion || !sheet.live || sheet.state !== 'attached') {
@@ -399,7 +440,7 @@ export class RollScene {
 
   /** Gets the first flight's shader ready, so that it does not wait for it. */
   private async prepareFlight(): Promise<void> {
-    if (this.layouts.length === 0) return;
+    if (this.layouts.length === 0 || this.reducedMotion) return;
     const { print } = this.draw(this.openSheet ?? 0);
     const speck = new Mesh(sheetGeometry(2, this.layouts[0]!), this.flying ??= this.surfaces.paper(print.texture, this.layouts[0]!, true));
     speck.castShadow = true;
@@ -520,6 +561,9 @@ export class RollScene {
   private listen(): void {
     const { canvas } = this;
     window.addEventListener('resize', () => this.resize());
+    // What was drawn can be lost with the graphics driver, or while the page was out of sight.
+    canvas.addEventListener('webglcontextrestored', () => this.wake());
+    document.addEventListener('visibilitychange', () => this.wake());
     // Safari settles how tall a page is after it has started, and says nothing to the window.
     new ResizeObserver(() => {
       if (canvas.clientHeight > 0 && canvas.clientHeight !== this.tallest) this.resize();
@@ -544,6 +588,7 @@ export class RollScene {
     const target = from + (pixels * this.wheelSign) / this.pixelsPerSheet;
     this.feed.easeTo(Math.min(this.total, Math.max(least, target)), 130);
     this.restlessUntil = performance.now() + REST_MS;
+    this.wake();
   }
 
   private onDown(event: PointerEvent): void {
@@ -570,6 +615,7 @@ export class RollScene {
     this.feed.hold(this.feed.fed);
     this.paper.grab = { ...point, ...this.particle(point.sheet, point.row, point.column) };
     this.canvas.classList.add('is-held');
+    this.wake();
   }
 
   private onMove(event: PointerEvent): void {
@@ -665,12 +711,52 @@ export class RollScene {
     return this.winding?.winding.radius ?? rollRadius(this.feed.fed, this.total);
   }
 
+  /** Draws again, after something changed. A roll that hangs still draws nothing until this is called. */
+  private wake(): void {
+    this.stale = true;
+    this.schedule(0);
+  }
+
+  private schedule(delay: number): void {
+    if (this.paused || !this.isPainted || this.nextFrame?.soon) return;
+    this.nextFrame?.cancel();
+    if (delay > 0) {
+      const timer = setTimeout(() => {
+        this.nextFrame = null;
+        this.schedule(0);
+      }, delay);
+      this.nextFrame = { cancel: () => clearTimeout(timer), soon: false };
+      return;
+    }
+    const request = requestAnimationFrame((now) => {
+      this.nextFrame = null;
+      this.frame(now);
+    });
+    this.nextFrame = { cancel: () => cancelAnimationFrame(request), soon: true };
+  }
+
+  /** Nothing moves, and nothing is about to. */
+  private get resting(): boolean {
+    const busy = this.hand || this.flight || this.winding || this.openSheet !== null || this.journeys.size > 0;
+    const settling = this.paper.first < this.layouts.length && this.restlessUntil !== Infinity;
+    return !busy && !settling && this.paper.still && Math.abs(this.feed.speed) < STILL_FEED && Math.abs(this.feed.strain) < STILL_FEED;
+  }
+
   private frame(now: number): void {
-    requestAnimationFrame((next) => this.frame(next));
     const elapsed = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     if (this.paused) return;
 
+    if (this.resting) {
+      this.owed = 0;
+      if (this.stale) this.drawAll(now);
+      else this.drawPictures(now);
+      const { playing } = this;
+      const next = playing === null ? null : this.drawn.get(playing)?.print.untilNextFrame(now / 1000);
+      if (next) this.schedule(next);
+      return;
+    }
+    this.schedule(0);
     if (this.winding) this.wind(elapsed);
     else this.owed = Math.min(this.owed + elapsed, STEP_SECONDS * MAX_STEPS_PER_FRAME);
     while (this.owed >= STEP_SECONDS) {
@@ -685,7 +771,19 @@ export class RollScene {
     this.placeSheets(now);
     this.advanceJourneys(now);
     this.advanceFlight(now);
+    this.stale = false;
+    this.reprinted = false;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Draws a roll at rest again if a picture on it has changed. Nothing has moved, and neither have the shadows. */
+  private drawPictures(now: number): void {
+    this.settlePrints(now);
+    if (!this.reprinted) return;
+    this.reprinted = false;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.shadowMap.autoUpdate = true;
   }
 
   private placeRoll(): void {
@@ -711,22 +809,34 @@ export class RollScene {
   }
 
   private placeSheets(now: number): void {
-    const resting = !this.hand && Math.abs(this.feed.speed) < 0.4 && !this.reducedMotion;
-    const { current } = this;
     this.paper.sheets.forEach((sheet) => {
       const existing = this.drawn.get(sheet.index);
       if (!sheet.live) {
         if (existing) existing.mesh.visible = false;
         return;
       }
-      const { mesh, print } = this.draw(sheet.index);
+      const { mesh } = this.draw(sheet.index);
       mesh.visible = sheet.index !== this.openSheet;
       drape(mesh.geometry, sheet.at, sheet.layout);
       mesh.material.userData.torn.value.fromArray(this.tornEdges(sheet));
-      print.settle(now / 1000);
-      if (resting && sheet.index === current) print.play(now / 1000);
     });
+    this.settlePrints(now);
     this.dropOldPrints();
+  }
+
+  /** Moves the pictures along. The sheet in full view plays its clip while the roll is quiet. */
+  private settlePrints(now: number): void {
+    const { playing } = this;
+    this.paper.sheets.forEach(({ index, live }) => {
+      const print = live && this.drawn.get(index)?.print;
+      if (!print) return;
+      print.settle(now / 1000);
+      if (index === playing) print.play(now / 1000);
+    });
+  }
+
+  private get playing(): number | null {
+    return !this.hand && Math.abs(this.feed.speed) < 0.4 && !this.reducedMotion ? this.current : null;
   }
 
   /** 1 for the bottom and the top edge if it has been torn from its neighbour. */
@@ -740,7 +850,10 @@ export class RollScene {
     let drawn = this.drawn.get(index);
     if (!drawn) {
       const { rows, layout } = this.paper.sheets[index]!;
-      const print = new Print(this.projects[index]!, layout, this.renderer.capabilities.getMaxAnisotropy());
+      const print = new Print(this.projects[index]!, layout, this.renderer.capabilities.getMaxAnisotropy(), () => {
+        this.reprinted = true;
+        this.schedule(0);
+      });
       const mesh = new Mesh(sheetGeometry(rows, layout), this.surfaces.paper(print.texture, layout));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -979,5 +1092,6 @@ export class RollScene {
     Object.assign(shadow, { left: -tall, right: tall, top: tall, bottom: -tall, near: 0.5, far: 14 });
     shadow.updateProjectionMatrix();
     this.scene.updateMatrixWorld(true);
+    this.wake();
   }
 }

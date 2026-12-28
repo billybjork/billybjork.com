@@ -7,6 +7,7 @@ import { Feed, ripsFromLeft, tears } from '../../static/ts/roll/feed';
 import { Journey } from '../../static/ts/roll/journey';
 import { layoutSheets, leastFed, presentedAt, rollRadius } from '../../static/ts/roll/layout';
 import { COLUMNS, Paper, STEP_SECONDS } from '../../static/ts/roll/paper';
+import { drawsInSoftware } from '../../static/ts/roll/software';
 import { Winding, woundSheets } from '../../static/ts/roll/winding';
 
 const sheets = layoutSheets([16 / 9, 9 / 16, 4 / 3, 16 / 9]);
@@ -34,6 +35,29 @@ describe('the roll', () => {
     run(paper, fed, 2);
     expect(lowest(paper.sheets[0]!.at)).toBeCloseTo(-fed, 1);
     expect([...paper.sheets[0]!.at].every(Number.isFinite)).toBe(true);
+  });
+
+  it('comes to rest within a few seconds, so that it need not be drawn, until it is disturbed', () => {
+    const paper = new Paper(sheets, () => {});
+    const feed = new Feed();
+    feed.fed = sheets[0]!.height * 0.3;
+    const pull = (sheet: number, seconds: number): void => {
+      feed.easeTo(presentedAt(sheets[sheet]!, total), 26);
+      for (let t = 0; t < seconds; t += STEP_SECONDS) {
+        feed.step(STEP_SECONDS, leastFed(sheets, paper.first, total), total);
+        paper.step(feed.fed, rollRadius(feed.fed, total));
+      }
+    };
+    pull(0, 0.5);
+    expect(paper.still).toBe(false);
+    pull(0, 4.5);
+    expect(paper.still).toBe(true);
+    pull(1, 0.2);
+    expect(paper.still).toBe(false);
+    pull(1, 6);
+    expect(paper.still).toBe(true);
+    paper.tear(0, true);
+    expect(paper.still).toBe(false);
   });
 
   it('tears a sheet and what hangs from it, and keeps the rest', () => {
@@ -281,6 +305,23 @@ describe('the flying caption', () => {
     expect(widths).toEqual([...widths].sort((a, b) => a - b));
     expect(widths[0]).toBeCloseTo(220);
     expect(widths[4]).toBeCloseTo(330);
+  });
+});
+
+describe('a browser without graphics hardware', () => {
+  const named = (renderer: string) => ({
+    RENDERER: 1, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 2 }), getParameter: (name: number) => (name === 2 ? renderer : 'WebKit WebGL'),
+  }) as unknown as WebGLRenderingContext;
+
+  it.each([
+    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)', true],
+    ['ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0)', true],
+    ['llvmpipe (LLVM 15.0.7, 256 bits)', true],
+    ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version)', false],
+    ['Adreno (TM) 619', false],
+    ['Apple GPU', false],
+  ])('is told by its renderer: %s', (renderer, software) => {
+    expect(drawsInSoftware(named(renderer))).toBe(software);
   });
 });
 

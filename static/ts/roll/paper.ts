@@ -6,6 +6,9 @@ const ROW_SPACING = 0.05;
 export const STEP_SECONDS = 1 / 120;
 const ITERATIONS = 14;
 const ITERATIONS_PER_CONTACT = 5;
+/** Paper no point of which moves further than this in a step, for this many steps, hangs still. Far less than a pixel. */
+const STILL_MOVE = 2e-5;
+const STILL_STEPS = 24;
 /** A sheet is about a hand wide, for which this is slow: at its real pace paper is gone before it is seen to fall. */
 const GRAVITY = 40;
 /** Air holds a sheet back face on and lets it slip by edge on, which is what makes loose paper swing as it falls. */
@@ -73,6 +76,7 @@ export class Paper {
   floor = -3;
   private rip: Rip | null = null;
   private tears = 0;
+  private stillFor = 0;
 
   constructor(layouts: SheetLayout[], private readonly onTorn: (sheets: number[]) => void) {
     this.sheets = layouts.map((layout, index) => {
@@ -84,6 +88,11 @@ export class Paper {
 
   get ripping(): boolean {
     return this.rip !== null;
+  }
+
+  /** It has come to rest, and stays so until something moves it. */
+  get still(): boolean {
+    return this.rip === null && this.stillFor >= STILL_STEPS;
   }
 
   /** Tears this sheet, and what hangs from it, off at the perforation above it. */
@@ -119,6 +128,7 @@ export class Paper {
     this.first = 0;
     this.grab = null;
     this.rip = null;
+    this.stillFor = 0;
   }
 
   step(fed: number, radius: number): void {
@@ -142,6 +152,7 @@ export class Paper {
     strips.forEach(unfold);
     live.forEach((sheet) => this.confine(sheet, fed, radius));
     part();
+    this.stillFor = live.every(isStill) ? this.stillFor + 1 : 0;
     this.advanceRip();
   }
 
@@ -407,6 +418,13 @@ export class Paper {
     this.rip = null;
     this.onTorn(torn);
   }
+}
+
+function isStill({ at, before }: Sheet): boolean {
+  for (let i = 0; i < at.length; i += 1) {
+    if (Math.abs(at[i]! - before[i]!) > STILL_MOVE) return false;
+  }
+  return true;
 }
 
 /** Lays a row where it goes with this much paper between it and the front of the roll: wound on, or below 0 hanging straight. */

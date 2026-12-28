@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from analytics import get_project_stats, is_bot, record_view
 from client_address import client_ip
@@ -12,7 +12,7 @@ from cms.about import load_about
 from cms.projects import ProjectCard, ProjectInfo, load_all_projects, load_project
 from cms.site_settings import load_site_settings
 from edit_auth import is_edit_mode
-from templating import templates
+from templating import SRC_DIR, templates
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +127,11 @@ async def read_about(request: Request):
             "page_meta_description": "Learn more about Billy Bjork and his work.",
         },
     )
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
+async def robots():
+    return FileResponse(SRC_DIR / "robots.txt", media_type="text/plain")
 
 
 @router.get("/{project_slug}", response_class=HTMLResponse)
