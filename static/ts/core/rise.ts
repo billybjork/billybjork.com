@@ -6,10 +6,10 @@ const RISE_PIXELS = 80;
  * been scrolled past: nothing above its top, and no fixed layer. So the
  * document is made `--rise` taller and held scrolled by that much, and the page
  * draws on up into it (`html.is-risen`). For a page whose document never scrolls.
- * Returns the pixels it rose by, none on any other browser.
+ * The page runs this inline, ahead of its first paint: see `rise-inline.ts`.
  */
-export function rise(): number {
-  if (!CSS.supports('-webkit-touch-callout', 'none')) return 0;
+export function rise(): void {
+  if (!CSS.supports('-webkit-touch-callout', 'none')) return;
   const { documentElement } = document;
   documentElement.style.setProperty('--rise', `${RISE_PIXELS}px`);
   documentElement.classList.add('is-risen');
@@ -21,5 +21,9 @@ export function rise(): number {
   history.scrollRestoration = 'manual';
   hold();
   ['scroll', 'resize', 'pageshow', 'load'].forEach((type) => window.addEventListener(type, hold));
-  return RISE_PIXELS;
+}
+
+/** The pixels the page rose by: none on any other browser. */
+export function risen(): number {
+  return parseFloat(document.documentElement.style.getPropertyValue('--rise')) || 0;
 }

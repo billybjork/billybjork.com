@@ -21,6 +21,8 @@
 
 {% block content %}
 <div class="roll-page{% if opening_project %} is-opening{% endif %}">
+    {# Before the first paint, or Safari's bars show a flat colour until roll.js is here. #}
+    {{ inline_js('build/rise.js') }}
     <canvas class="roll-canvas" aria-hidden="true"></canvas>
     <ol class="roll-index">
         {% for project in projects %}

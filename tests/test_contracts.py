@@ -139,6 +139,13 @@ class FrontendMarkupTests(unittest.TestCase):
                 font = soup.select_one('link[rel="preload"][as="font"]')["href"]
                 self.assertIn(f'url("{font}")', styles, path)
 
+    def test_the_roll_reaches_behind_safaris_bars_before_its_script_is_here(self) -> None:
+        with managed_test_app() as app:
+            page = BeautifulSoup(app.client.get("/").text, "html.parser").select_one(".roll-page")
+            first = page.find(True)
+            self.assertEqual(first.name, "script")
+            self.assertIn("--rise", first.get_text())
+
     def test_each_page_loads_its_own_versioned_assets(self) -> None:
         with managed_test_app() as app:
             homepage = app.client.get("/").text

@@ -2,7 +2,7 @@ import '../project/styles.css';
 import './styles.css';
 import { isNextLookKey, showView } from '../core/homepage-view';
 import { projectSlugFromPath } from '../core/project-path';
-import { rise } from '../core/rise';
+import { risen } from '../core/rise';
 import { withShowDrafts } from '../core/show-drafts';
 import { videoAllowedSound } from '../project/detail-runtime';
 import { initProjectInteractions } from '../project/interactions';
@@ -73,7 +73,7 @@ async function start(page: HTMLElement): Promise<void> {
     onVeil: (part) => page.style.setProperty('--veil', String(part)),
     onLetGo: (index) => stack.receive(index),
   }, open);
-  scene.extendAbove(rise());
+  scene.extendAbove(risen());
   const tray = new Tray({
     dialog: find<HTMLDialogElement>('.roll-tray'),
     pile,

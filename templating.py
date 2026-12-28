@@ -54,6 +54,14 @@ def inline_css(path: str) -> Markup:
         return Markup("")
 
 
+def inline_js(path: str) -> Markup:
+    """A script in the page itself, for what has to happen before the first paint."""
+    try:
+        return Markup(f"<script>{(_STATIC_ROOT / path).read_text(encoding='utf-8')}</script>")
+    except FileNotFoundError:
+        return Markup("")
+
+
 def static_url(request, path: str) -> str:
     normalized = path.lstrip("/")
     return versioned_url(str(request.url_for("static", path=normalized)), _STATIC_ROOT / normalized)
@@ -62,4 +70,5 @@ def static_url(request, path: str) -> str:
 templates = Jinja2Templates(directory=SRC_DIR / "templates")
 templates.env.globals["static_url"] = static_url
 templates.env.globals["inline_css"] = inline_css
+templates.env.globals["inline_js"] = inline_js
 templates.env.globals["current_year"] = lambda: datetime.now().year
