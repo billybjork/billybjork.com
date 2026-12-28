@@ -1,5 +1,5 @@
 const SLOP_PIXELS = 8;
-/** Let go past this much of the screen, or faster than the flick, and the project closes. */
+/** Let go past this much of the screen, or faster than the flick, and it closes. */
 const FAR_ENOUGH = 0.18;
 const FLICK_PIXELS_PER_MS = 0.5;
 const FLICK_LEAST_PIXELS = 30;
@@ -11,9 +11,9 @@ const SPRING_EASING = 'cubic-bezier(0.3, 0.9, 0.25, 1)';
 export interface Swipe {
   /** Where touches are listened for. */
   area: HTMLElement | Document;
-  /** What scrolls the project. */
+  /** What scrolls the sheet. */
   scroller(): Element;
-  /** The project, if it is open, at rest, and the touch is on it. It follows the finger. */
+  /** What a finger pulls, an open project or the torn sheets, if it is at rest and the touch is on it. */
   sheet(target: Element): HTMLElement | null;
   /** The sheet has moved. */
   onMove?(): void;
@@ -21,7 +21,7 @@ export interface Swipe {
   onClose(): void;
 }
 
-/** Whether letting go here closes the project. `down` in pixels, `speed` in pixels a millisecond. */
+/** Whether letting go here closes it. `down` in pixels, `speed` in pixels a millisecond. */
 export function closes(down: number, speed: number, viewport: number): boolean {
   if (speed < 0) return false;
   return down >= viewport * FAR_ENOUGH || (down >= FLICK_LEAST_PIXELS && speed >= FLICK_PIXELS_PER_MS);
@@ -34,7 +34,7 @@ export function settle(sheet: HTMLElement): void {
   sheet.classList.remove('is-pulled');
 }
 
-/** Something under the finger, short of the project itself, that has its own way to go down. */
+/** Something under the finger, short of the sheet itself, that has its own way to go down. */
 function scrollsInside(target: Element, sheet: HTMLElement): boolean {
   for (let element: Element | null = target; element && element !== sheet; element = element.parentElement) {
     if (element.scrollTop > 0) return true;
@@ -42,7 +42,7 @@ function scrollsInside(target: Element, sheet: HTMLElement): boolean {
   return false;
 }
 
-/** From the top of an open project, a finger pulls it down and lets it go to close it. */
+/** From the top of an open sheet, a finger pulls it down and lets it go to close it. */
 export function swipeToClose({ area, scroller, sheet: find, onMove, onClose }: Swipe, signal?: AbortSignal): void {
   let drag: { sheet: HTMLElement; x: number; y: number; began: boolean; trail: { y: number; at: number }[] } | null = null;
 

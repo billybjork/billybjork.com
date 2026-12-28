@@ -1,5 +1,6 @@
 import { focusQuietly, hushFocus } from '../core/quiet-focus';
 import { watchReducedMotion } from '../core/reduced-motion';
+import { settle, swipeToClose } from '../project/swipe-close';
 import { between, FlyingCaption, quadOf, textRect, type Piece, type Quad } from './caption';
 import type { PageCaption } from './detail';
 
@@ -44,6 +45,12 @@ export class Tray {
       event.preventDefault();
       void this.gather();
     });
+    swipeToClose({
+      area: dialog,
+      scroller: () => dialog,
+      sheet: () => this.pullable,
+      onClose: () => void this.gather(),
+    });
     // However it closed, the pile is back where it was.
     dialog.addEventListener('close', () => this.settle());
     watchReducedMotion((reduced) => {
@@ -53,6 +60,13 @@ export class Tray {
 
   get open(): boolean {
     return this.parts.dialog.open;
+  }
+
+  /** The sheets, for a finger to pull down together, unless they are on their way somewhere. */
+  private get pullable(): HTMLElement | null {
+    const { dialog } = this.parts;
+    const leaving = this.gathering || dialog.classList.contains('is-lifting') || dialog.querySelector('.roll-lifted');
+    return this.open && !leaving ? this.sheets : null;
   }
 
   /** Newest first, which is the top of the pile. */
@@ -205,6 +219,10 @@ export class Tray {
     if (!this.open || dialog.querySelector('.roll-lifted')) return Promise.resolve();
     if (this.gathering) return this.gathering;
     dialog.classList.remove('is-spread');
+    // Pulled down, or springing back from it, they leave from there.
+    const { translate } = getComputedStyle(this.sheets);
+    this.sheets.getAnimations().forEach((move) => move.cancel());
+    this.sheets.style.translate = translate;
     const ways = this.pileward();
     const last = ways.length - 1;
     // From wherever each has got to, the bottom of the pile first.
@@ -238,6 +256,7 @@ export class Tray {
     dialog.classList.remove('is-spread', 'is-lifting');
     dialog.querySelectorAll('.roll-lifted, .roll-caption').forEach((left) => left.remove());
     this.gathering = null;
+    settle(this.sheets);
     this.sheets.replaceChildren();
   }
 

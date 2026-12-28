@@ -208,6 +208,7 @@ body:has(.roll-page.is-opening) :is(#main-header, body > footer) { visibility: h
     color: var(--primary-color);
     background: rgba(var(--background-rgb), 0);
     overflow: hidden auto;
+    overscroll-behavior: none;
     transition: background-color 0.45s ease;
 }
 
